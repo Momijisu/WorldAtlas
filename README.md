@@ -41,6 +41,7 @@ Write about your world's people, places and history, link it all together and pi
 - Version history for every article, and recovery of deleted ones
 - Optional sync between your devices through your own OneDrive, or through a folder on your PC kept in step by any cloud storage you like
 - Export a whole world, pictures and all, as one **.world** file to keep, share or open on another device
+- Save a world, part of it or one article as a **PDF**: choose templates, articles and headings, add a cover, contents and maps, in a fantasy-book look or an ink-friendly one, with secrets left out unless you ask
 - Import from a simple format: give an AI assistant your notes (and pictures) and it can turn them into a world, maps and portraits included
 - Full backups to a single file
 
@@ -122,4 +123,4 @@ WorldAtlas is released under the [MIT License](LICENSE): you're free to use, cop
 
 ## Credits
 
-Fonts: Cormorant Garamond, Alegreya, Alegreya Sans, Cedarville Cursive and Kalam, under the SIL Open Font License. Icons: [Phosphor](https://phosphoricons.com) (MIT). Libraries: [marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify) and [CodeMirror](https://codemirror.net).
+Fonts: Cormorant Garamond, Alegreya, Alegreya Sans, Cedarville Cursive and Kalam, under the SIL Open Font License. Icons: [Phosphor](https://phosphoricons.com) (MIT). Libraries: [marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify), [CodeMirror](https://codemirror.net) and [Paged.js](https://pagedjs.org). The PDF export's Fantasy book look follows the layout and colours of [The Homebrewery](https://github.com/naturalcrit/homebrewery)'s 5e theme (MIT).

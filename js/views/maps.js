@@ -75,7 +75,7 @@ function layersOf(m) {
 
 // Numbered pins: counted layer by layer (in the Layers list order), then in the
 // order they were placed, so each layer's places sit together in the key.
-function pinNumbers(m) {
+export function pinNumbers(m) {
   const nums = new Map();
   let n = 0;
   for (const l of layersOf(m)) for (const p of m.pins || []) if ((p.layer || '') === l) nums.set(p.id, ++n);

@@ -1,0 +1,256 @@
+// The Book page: choose what goes in a PDF of the world (templates, articles,
+// down to their headings), see its pages, and save it with the browser's
+// "Save as PDF". Pages are laid out by Paged.js (vendor/paged.min.js, loaded
+// here only). The choices are kept with the world (js/book.js).
+import * as store from '../store.js';
+import { TYPES } from '../store.js';
+import { parentOf } from '../templates.js';
+import {
+  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS,
+} from '../book.js';
+import { versionsOf } from '../versions.js';
+import { $, esc } from '../util.js';
+import { view, state, setTitle, pageHead, icon, worldCrumb, sep } from '../ui.js';
+
+const norm = (s) => String(s || '').replace(/[*_`~]/g, '').trim().toLowerCase();
+
+let paged = null;
+function loadPaged() {
+  if (window.PagedModule) return Promise.resolve();
+  paged ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/paged.min.js';
+    s.onload = resolve;
+    s.onerror = () => { paged = null; reject(new Error('the page layout library didn’t load')); };
+    document.head.append(s);
+  });
+  return paged;
+}
+const pagedStyles = () => [...document.querySelectorAll('style[data-pagedjs-inserted-styles]')];
+
+export function viewBook(wid, { only = null } = {}) {
+  const w = store.world(wid);
+  const single = only ? store.article(only) : null;
+  if (only && single?.worldId !== wid) return null;
+  const s = bookSettings(w);
+  let gm = false; // never kept: every export starts without secrets
+  const open = new Set(single ? [] : [categories(wid)[0]?.type]); // templates unfolded
+  const openArts = new Set(single ? [single.id] : []); // articles showing their headings
+  setTitle(single ? `${single.title} · PDF` : 'Book');
+  document.body.classList.add('bk-on');
+
+  view.innerHTML = `<section class="page" style="max-width:1320px">
+    ${pageHead({
+      eyebrow: `${worldCrumb(wid)} ${sep} ${single ? `<a href="#/w/${wid}/a/${single.id}">${esc(single.title)}</a>` : 'Export'}`,
+      title: single ? 'PDF' : 'Book',
+      actions: `<button class="btn primary" id="bkSave">${icon('download-simple')} Save PDF</button>`,
+    })}
+    <div class="bk"><div class="bk-side" id="bkSide"></div>
+      <div class="bk-main" id="bkMain"><div class="bk-bar"><span id="bkCount"></span><span class="bk-busy">Laying out pages…</span><span class="spacer"></span><span class="muted small">Opens your browser’s print window: choose <b>Save as PDF</b>.</span></div>
+        <div id="bkPages"></div></div></div>
+  </section>`;
+  const side = $('#bkSide'), main = $('#bkMain'), pagesBox = $('#bkPages');
+
+  // ---- the choices
+  const cb = (k, on, extra = '') => `<input type="checkbox" data-k="${esc(k)}" ${on ? 'checked' : ''} ${extra}>`;
+  const car = (k, isOpen, label) => `<button type="button" class="car" data-open="${esc(k)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Fold' : 'Unfold'} ${esc(label)}">${icon(isOpen ? 'caret-down' : 'caret-right')}</button>`;
+
+  function headsHTML(a) {
+    const byType = new Set((s.dropType[parentOf(a.type)] || []).map(norm));
+    const mine = new Set((s.dropArt[a.id] || []).map(norm));
+    const label = (TYPES[parentOf(a.type)] || TYPES.article).label.toLowerCase();
+    const top = Math.min(...headingList(a.body).map((h) => h.level));
+    return `<div class="bk-heads">${headingList(a.body).map((h) => {
+      const k = norm(h.text), all = byType.has(k), on = !all && !mine.has(k);
+      return `<div class="bk-row l${Math.min(h.level - top, 3)}${on ? '' : ' off'}"><label>${cb(`h:${a.id}:${k}`, on, all ? 'disabled' : '')} <span class="t">${esc(h.text)}</span></label>${all ? `<span class="n">every ${esc(label)}</span>` : ''}</div>`;
+    }).join('') || '<p class="muted small" style="margin:.2rem 0">No headings.</p>'}</div>`;
+  }
+
+  function articleRow(a) {
+    const on = included(s, a);
+    const heads = headingList(a.body);
+    const dropped = heads.filter((h) => !on || (s.dropType[parentOf(a.type)] || []).concat(s.dropArt[a.id] || []).map(norm).includes(norm(h.text))).length;
+    const shown = openArts.has(a.id);
+    return `<li><div class="bk-row${on ? '' : ' off'}"><label>${cb(`a:${a.id}`, on)}<span class="t">${esc(a.title)}</span></label>
+      ${heads.length && on ? `<button type="button" class="bk-chip" data-heads="${a.id}" aria-expanded="${shown}">${dropped ? `${heads.length - dropped} of ${heads.length} headings` : 'all headings'}</button>`
+        : isEmpty(a) ? '<span class="n">empty</span>' : ''}</div>
+      ${shown && on && heads.length ? headsHTML(a) : ''}</li>`;
+  }
+
+  function catHTML(c) {
+    const inc = c.articles.filter((a) => included(s, a)).length;
+    const isOpen = open.has(c.type);
+    const th = typeHeadings(c.articles).filter((h) => h.count > 1 || c.articles.length === 1);
+    const drop = new Set((s.dropType[c.type] || []).map(norm));
+    return `<li><div class="bk-row${inc ? '' : ' off'}">${car('t:' + c.type, isOpen, c.t.plural)}<label>${cb(`t:${c.type}`, inc === c.articles.length, inc && inc < c.articles.length ? 'data-half' : '')}<span class="ti">${icon(c.t.icon || 'file-text')}</span><span class="t">${esc(c.t.plural)}</span></label>
+      <span class="n">${inc === c.articles.length ? inc : `${inc} of ${c.articles.length}`}</span></div>
+      ${isOpen ? `${th.length && inc ? `<div class="bk-cat-heads"><div class="lbl">Headings in every ${esc(c.t.label.toLowerCase())}</div>
+        ${th.map((h) => `<div class="bk-row${drop.has(norm(h.text)) ? ' off' : ''}"><label>${cb(`th:${c.type}:${norm(h.text)}`, !drop.has(norm(h.text)))} <span class="t">${esc(h.text)}</span></label><span class="n">${h.count}</span></div>`).join('')}</div>` : ''}
+        <ul>${c.articles.map(articleRow).join('')}</ul>` : ''}</li>`;
+  }
+
+  function sideHTML() {
+    const cats = categories(wid);
+    const all = cats.flatMap((c) => c.articles);
+    const maps = store.mapsOf(wid).sort((x, y) => x.name.localeCompare(y.name));
+    const tags = [...new Set(all.flatMap((a) => a.tags || []))].sort((x, y) => x.localeCompare(y));
+    const anyVersions = (single ? [single] : all).some((a) => versionsOf(a));
+    const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'newPage'];
+    return `${single ? `<div class="bk-sec"><div class="field-label">Headings</div>
+        ${headingList(single.body).length ? headsHTML(single).replace('class="bk-heads"', 'class="bk-heads" style="margin-left:0"') : '<p class="muted small">This article has no headings.</p>'}
+        <p class="small" style="margin:.7rem 0 0"><a href="#/w/${wid}/book">${icon('books')} A book of the whole world</a></p></div>`
+      : `<div class="bk-sec"><div class="field-label">Articles <small>${all.filter((a) => included(s, a)).length} of ${all.length}</small></div>
+        <ul class="bk-tree">
+          ${maps.length ? `<li><div class="bk-row${s.parts.maps ? '' : ' off'}">${car('maps', open.has('maps'), 'Maps')}<label>${cb('maps', s.parts.maps && maps.some((m) => !s.skipMaps.includes(m.id)))}<span class="ti">${icon('map-trifold')}</span><span class="t">Maps</span></label><span class="n">${maps.length}</span></div>
+            ${open.has('maps') ? `<ul>${maps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label></div></li>`).join('')}</ul>` : ''}</li>` : ''}
+          ${cats.map(catHTML).join('')}
+        </ul>
+        <div class="actions left" style="margin-top:.5rem">
+          ${tags.length ? `<select id="bkTag" class="small" aria-label="Choose articles by tag"><option value="">By tag…</option>${tags.map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join('')}</select>` : ''}
+          <button type="button" class="btn small quiet" data-all>Select all</button><button type="button" class="btn small quiet" data-none>None</button></div></div>`}
+      <div class="bk-sec"><div class="field-label">Also include</div>
+        <div class="bk-opts">${parts.map((p) => `<label class="check${p === 'newPage' ? ' wide' : ''}">${cb('p:' + p, s.parts[p])} ${PARTS[p]}</label>`).join('')}</div>
+        <label class="check secret-opt">${cb('gm', gm)} <span>Secrets &amp; GM notes<small>Leave off for a copy for players.</small></span></label></div>
+      <div class="bk-sec"><div class="field-label">Look</div>
+        <div class="bk-looks">${Object.entries(LOOKS).map(([k, l]) => `<button type="button" class="bk-look${s.look === k ? ' on' : ''}" data-look="${k}" aria-pressed="${s.look === k}"><i></i>${esc(l.label)}</button>`).join('')}</div>
+        ${LOOKS[s.look].texture ? `<label class="check bk-texture">${cb('texture', s.texture)} ${esc(LOOKS[s.look].texture)}</label>` : ''}
+        <div class="seg bk-pagesize">${Object.entries(PAGES).map(([k, l]) => `<button type="button" data-page="${k}" class="${s.page === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
+  }
+
+  function drawSide() {
+    const focused = document.activeElement?.closest?.('#bkSide') ? document.activeElement : null;
+    const key = focused && (focused.dataset.k ? `[data-k="${CSS.escape(focused.dataset.k)}"]`
+      : focused.dataset.open ? `[data-open="${CSS.escape(focused.dataset.open)}"]` : focused.dataset.heads ? `[data-heads="${CSS.escape(focused.dataset.heads)}"]`
+        : focused.dataset.look ? `[data-look="${focused.dataset.look}"]` : focused.dataset.page ? `[data-page="${focused.dataset.page}"]` : null);
+    side.innerHTML = sideHTML();
+    for (const h of side.querySelectorAll('[data-half]')) h.indeterminate = true;
+    if (key) side.querySelector(key)?.focus();
+  }
+
+  // ---- changes
+  let saveTimer = null;
+  const save = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const cur = store.world(wid);
+      if (cur) store.save('worlds', { ...cur, book: { ...s } });
+    }, 500);
+  };
+  const changed = () => { drawSide(); save(); redraw(); };
+  const toggle = (list, v, on) => { const i = list.indexOf(v); if (on && i < 0) list.push(v); if (!on && i >= 0) list.splice(i, 1); };
+
+  side.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.id === 'bkTag') {
+      const tag = el.value;
+      if (!tag) return;
+      s.skipTypes = [];
+      s.picks = Object.fromEntries(store.articlesOf(wid).map((a) => [a.id, (a.tags || []).includes(tag)]));
+      return changed();
+    }
+    const k = el.dataset.k;
+    if (!k) return;
+    const on = el.checked;
+    // Keys: kind:id, or kind:id:heading for headings (a heading may hold ':').
+    const [kind, a, b] = (({ i = k.indexOf(':'), j = k.indexOf(':', i + 1) }) => (j < 0 ? [k.slice(0, i), k.slice(i + 1)] : [k.slice(0, i), k.slice(i + 1, j), k.slice(j + 1)]))({});
+    if (k === 'gm') { gm = on; drawSide(); return redraw(); }
+    if (k === 'texture') { s.texture = on; return changed(); }
+    if (k === 'maps') { s.parts.maps = on; if (on) s.skipMaps = []; return changed(); }
+    if (kind === 'p') s.parts[a] = on;
+    else if (kind === 'm') { if (on) s.parts.maps = true; toggle(s.skipMaps, a, !on); }
+    else if (kind === 't') {
+      toggle(s.skipTypes, a, !on);
+      for (const art of store.articlesOf(wid)) if (parentOf(art.type) === a) delete s.picks[art.id];
+    } else if (kind === 'a') {
+      const art = store.article(a);
+      delete s.picks[a];
+      if (included(s, art) !== on) s.picks[a] = on;
+    } else if (kind === 'th') {
+      const list = (s.dropType[a] ||= []);
+      toggle(list, b, !on);
+      if (!list.length) delete s.dropType[a];
+    } else if (kind === 'h') {
+      const list = (s.dropArt[a] ||= []);
+      toggle(list, b, !on);
+      if (!list.length) delete s.dropArt[a];
+    }
+    changed();
+  });
+  side.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o) { const k = o.dataset.open.replace(/^t:/, ''); open.has(k) ? open.delete(k) : open.add(k); return drawSide(); }
+    const h = e.target.closest('[data-heads]');
+    if (h) { const id = h.dataset.heads; openArts.has(id) ? openArts.delete(id) : openArts.add(id); return drawSide(); }
+    const l = e.target.closest('[data-look]');
+    if (l) { s.look = l.dataset.look; return changed(); }
+    const p = e.target.closest('[data-page]');
+    if (p) { s.page = p.dataset.page; return changed(); }
+    if (e.target.closest('[data-all]')) { s.skipTypes = []; s.picks = {}; if (store.mapsOf(wid).length) { s.parts.maps = true; s.skipMaps = []; } return changed(); }
+    if (e.target.closest('[data-none]')) { s.skipTypes = categories(wid).map((c) => c.type); s.picks = {}; s.parts.maps = false; return changed(); }
+  });
+
+  // ---- the pages
+  let drawing = false, again = false, timer = null;
+  const redraw = () => { clearTimeout(timer); timer = setTimeout(draw, 250); };
+  async function draw() {
+    if (drawing) { again = true; return; }
+    drawing = true;
+    main.classList.add('busy');
+    try {
+      await loadPaged();
+      const { root, articles, maps } = await buildBook(wid, s, { only, gm });
+      if (!pagesBox.isConnected) return;
+      if (!articles.length && !maps.length) {
+        pagesBox.innerHTML = '<div class="bk-empty">Nothing chosen yet. Tick some articles or maps.</div>';
+        $('#bkCount').textContent = '';
+        return;
+      }
+      const old = pagedStyles();
+      const out = document.createElement('div');
+      out.className = `bk-render look-${s.look}${s.texture ? '' : ' no-texture'}`;
+      out.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden';
+      pagesBox.append(out);
+      // Paged.js lays out what's inside the element it's given; the book's own
+      // element (its look's classes) then repeats on every page.
+      const content = document.createElement('div');
+      content.append(root);
+      const flow = await new window.PagedModule.Previewer().preview(content, ['css/print/base.css', LOOKS[s.look].css, { 'page.css': pageCSS(s) }], out);
+      old.forEach((el) => el.remove());
+      // Laid out: stop Paged.js re-checking pages when the preview shrinks them.
+      for (const pg of flow.pages || []) { pg.listening = false; pg.removeListeners?.(); }
+      if (!pagesBox.isConnected) return;
+      out.style.cssText = '';
+      out.classList.add('ready');
+      pagesBox.replaceChildren(out);
+      $('#bkCount').innerHTML = `${icon('book-open-text')} ${flow.total} page${flow.total === 1 ? '' : 's'}`;
+    } catch (e) {
+      if (pagesBox.isConnected) pagesBox.innerHTML = `<div class="bk-empty">Couldn’t lay out the pages: ${esc(e.message)}</div>`;
+    } finally {
+      drawing = false;
+      main.classList.remove('busy');
+      if (again && pagesBox.isConnected) { again = false; draw(); }
+    }
+  }
+
+  $('#bkSave').onclick = async () => {
+    while (drawing || timer && !pagesBox.querySelector('.pagedjs_pages')) await new Promise((r) => setTimeout(r, 100));
+    if (!pagesBox.querySelector('.pagedjs_pages')) return;
+    // The browser names the PDF after the page's title. Safari reads it after
+    // print() returns, so it's put back once printing is over.
+    const title = document.title;
+    document.title = single ? single.title : w.name;
+    restoreTitle = () => { document.title = title; restoreTitle = null; };
+    addEventListener('afterprint', restoreTitle, { once: true });
+    window.print();
+  };
+  let restoreTitle = null;
+
+  drawSide();
+  draw();
+  state.cleanup = () => {
+    if (restoreTitle) { removeEventListener('afterprint', restoreTitle); restoreTitle = null; }
+    clearTimeout(timer);
+    document.body.classList.remove('bk-on');
+    pagedStyles().forEach((el) => el.remove());
+  };
+}

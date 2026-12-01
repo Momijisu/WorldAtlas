@@ -14,6 +14,8 @@ css/app.css           design system and both themes
 css/features.css      timeline, calendar, history, prompts, import
 css/maps.css          maps
 css/graph.css         family trees, organisation charts and the relationship web
+css/book.css          the Book page (PDF export), and printing only its pages
+css/print/*.css       a book's pages: base.css, and one sheet per look (tome, ink, app)
 js/app.js             boot, routing, top bar, sidebar
 js/views/*.js         one module per screen
 js/store.js           data, version history, conflict merge
@@ -34,6 +36,8 @@ js/templates.js       article templates, their infobox sections, and a world's o
 js/views/tpleditor.js the template editor (from the New article window)
 js/importer.js        import/export format (text, for AI assistants)
 js/worldfile.js       .world files: a whole world in one zip archive
+js/book.js            books (PDF export): what goes in, its looks, and building its pages
+js/views/book.js      the Book page: choosing, previewing (Paged.js) and saving as PDF
 js/mapview.js         map pan/zoom, pins, regions and measuring
 js/markdown.js        Markdown, [[links]], excerpts and callouts
 js/preview.js         hover previews for article links
@@ -46,7 +50,7 @@ js/version.js         app version
 js/updates.js         what's new in a waiting update, and the Update ready window
 sw.js                 service worker (offline cache)
 fonts/                Cormorant Garamond, Alegreya, Alegreya Sans, Cedarville Cursive, Kalam (OFL)
-vendor/               marked, DOMPurify, live-editor.js (CodeMirror 6, MIT; rebuild with tools/live-editor/build.sh)
+vendor/               marked, DOMPurify, Paged.js 0.4.3 (paged.min.js, MIT), live-editor.js (CodeMirror 6, MIT; rebuild with tools/live-editor/build.sh)
 tests/                browser tests
 ```
 
@@ -55,6 +59,8 @@ tests/                browser tests
 `tests/run.sh` runs the browser tests. It needs Node with Playwright and Chromium, and serves the app on port 8766 if nothing is running there already.
 
 `tests/run.sh maps` runs only the tests whose names contain "maps". A failing test exits non-zero and names what broke.
+
+The tests run in Chromium. The `book` test (PDF export) also runs in Firefox and WebKit when Playwright has them (`npx playwright install firefox webkit`), and says it skipped them when it doesn't.
 
 What they cover:
 - every main page opening (`smoke`);
@@ -78,6 +84,7 @@ What they cover:
 - relationships: their order (`relations-order`), Inventor of (`relations-invented`), deputies on organisation charts (`relations-deputy`), and infobox fields filled from them (`infobox-relations`);
 - templates of your own, changes to built-in ones, and outlines (`templates-custom`);
 - an assistant's import with pictures, opened as a .world file (`import-package`);
+- PDF export: the Book page, contents page numbers, secrets left out, leaving out templates, articles and headings, links, hidden pins, looks and page sizes, printing only the pages (`book`);
 - the right-click menu (`contextmenu`).
 
 The tests draw their own test map (`tests/lib.js`).

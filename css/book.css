@@ -1,0 +1,77 @@
+/* ---------- the Book page (js/views/book.js) ---------- */
+.bk { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 1.8rem; align-items: start; }
+.bk-side { border: 1px solid var(--rule); background: color-mix(in srgb, var(--ink-1) 85%, transparent); }
+.bk-sec { padding: .9rem 1rem; border-top: 1px solid var(--rule); }
+.bk-sec:first-child { border-top: 0; }
+.bk-sec > .field-label { margin: 0 0 .55rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.bk-sec > .field-label small { text-transform: none; letter-spacing: 0; font: .82rem var(--sans); color: var(--muted); }
+.bk-only { font-size: .95rem; }
+.bk-tree { list-style: none; margin: 0; padding: 0; font: .95rem var(--sans); }
+.bk-tree ul { list-style: none; margin: 0 0 .2rem; padding: 0 0 0 1.35rem; }
+.bk-row { display: flex; align-items: center; gap: .5rem; padding: .18rem 0; min-height: 30px; }
+.bk label { margin: 0; color: inherit; font-size: inherit; }
+.bk label > input { margin-top: 0; }
+.bk-row > label { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 1; cursor: pointer; }
+.bk-row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-row .car { width: 22px; height: 22px; flex: none; padding: 0; border: 0; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: var(--r); }
+.bk-row .car:hover { color: var(--text); background: var(--ink-2); }
+.bk-row .car .i { width: 14px; height: 14px; }
+.bk-row .ti .i { width: 16px; height: 16px; color: var(--brass); }
+.bk-row .n { margin-left: auto; color: var(--muted); font-size: .82rem; white-space: nowrap; }
+.bk-row.off .t { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rule-strong); }
+.bk-chip { margin-left: auto; font: .78rem var(--sans); color: var(--brass); border: 1px solid var(--rule-strong); border-radius: 99px; padding: .05rem .55rem; white-space: nowrap; background: none; cursor: pointer; }
+.bk-chip:hover, .bk-chip[aria-expanded="true"] { border-color: var(--brass); }
+.bk-heads { margin: .1rem 0 .35rem 1.6rem; padding: .3rem .6rem; border-left: 2px solid var(--rule-strong); font-size: .88rem; }
+.bk-heads .bk-row, .bk-cat-heads .bk-row { min-height: 24px; padding: .06rem 0; }
+.bk-heads .bk-row.l2 { padding-left: 1rem; } .bk-heads .bk-row.l3 { padding-left: 2rem; }
+.bk-cat-heads { margin: .3rem 0 .4rem 1.35rem; padding: .5rem .7rem; background: color-mix(in srgb, var(--brass) 7%, transparent); border-radius: var(--r); font-size: .88rem; }
+.bk-cat-heads .lbl { font: 500 .66rem var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--brass); margin-bottom: .25rem; }
+.bk .actions.left { gap: .3rem; }
+.bk .secret-opt { padding: .55rem .7rem; border: 1px dashed color-mix(in srgb, var(--rubric) 50%, transparent); background: var(--secret-bg); border-radius: var(--r); margin-top: .6rem; align-items: flex-start; }
+.bk .secret-opt small { display: block; color: var(--muted); }
+.bk-opts { display: grid; grid-template-columns: 1fr 1fr; gap: .15rem 1rem; }
+.bk-opts .wide { grid-column: 1 / -1; }
+.bk-opts label, .bk .secret-opt { font: .95rem var(--sans); }
+.bk-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.bk-look { border: 1px solid var(--rule-strong); border-radius: var(--r); padding: .4rem .35rem .35rem; text-align: center; font: .8rem var(--sans); color: var(--text-2); background: none; cursor: pointer; }
+.bk-look.on { border-color: var(--brass); color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+.bk-look i { display: block; height: 46px; margin-bottom: .35rem; border-radius: 2px; border: 1px solid var(--rule); }
+.bk-look[data-look="tome"] i { background: linear-gradient(#58180D 0 0) 18% 22% / 50% 4px no-repeat, linear-gradient(#C0AD6A 0 0) 18% 34% / 64% 2px no-repeat, linear-gradient(#E0E5C1 0 0) 50% 72% / 70% 12px no-repeat, url(../assets/print/parchment.jpg) 0 0 / 120px, #EEE5CE; }
+.bk-look[data-look="ink"] i { background: linear-gradient(#231c14 0 0) 18% 22% / 50% 4px no-repeat, linear-gradient(#d8cbb4 0 0) 18% 34% / 64% 1px no-repeat, linear-gradient(#f6efe2 0 0) 80% 72% / 30% 20px no-repeat, #fffdf8; }
+.bk-look[data-look="app"] i { background: linear-gradient(#e9e1d1 0 0) 18% 22% / 50% 4px no-repeat, linear-gradient(#3a3027 0 0) 18% 34% / 64% 1px no-repeat, linear-gradient(#211b15 0 0) 80% 72% / 30% 20px no-repeat, #16120e; }
+.bk-pagesize { margin-top: .8rem; }
+.bk .bk-texture { margin-top: .8rem; font: .95rem var(--sans); }
+
+.bk-bar { display: flex; align-items: center; gap: .8rem; margin-bottom: .9rem; color: var(--muted); font: .9rem var(--sans); min-height: 34px; }
+.bk-bar .i { width: 16px; height: 16px; vertical-align: -3px; }
+.bk-busy { display: none; }
+.bk-main.busy .bk-busy { display: inline; }
+.bk-main.busy .bk-render { opacity: .55; transition: opacity .2s .15s; }
+/* Paged.js draws real-size pages; once laid out (measured at full size),
+   they're shown smaller, side by side. */
+.bk-render { --bk-zoom: .3; }
+.bk-render.ready .pagedjs_pages { display: flex; flex-wrap: wrap; gap: calc(1.1rem / var(--bk-zoom)); zoom: var(--bk-zoom); }
+.bk-render .pagedjs_page { background: var(--paper, #fff); box-shadow: 0 8px 26px rgba(0, 0, 0, .35); }
+.bk-render.look-ink .pagedjs_page { --paper: #fffdf8; }
+.bk-render.look-app .pagedjs_page { --paper: #16120e; }
+.bk-render.look-tome .pagedjs_page { background: url(../assets/print/parchment.jpg) 0 0 / 12cm, #EEE5CE; }
+.bk-render.look-tome.no-texture .pagedjs_page { background: #EEE5CE; }
+.bk-empty { padding: 3rem 1rem; text-align: center; color: var(--muted); border: 1px dashed var(--rule-strong); }
+@media (max-width: 1100px) { .bk { grid-template-columns: 320px minmax(0, 1fr); } .bk-render { --bk-zoom: .26; } }
+@media (max-width: 860px) {
+  .bk { grid-template-columns: minmax(0, 1fr); }
+  .bk-render { --bk-zoom: .2; }
+}
+
+/* Saving: only the pages are printed (the browser's Save as PDF). */
+@media print {
+  body.bk-on .topbar, body.bk-on #sidebar, body.bk-on #scrim, body.bk-on #modal-root, body.bk-on #toast,
+  body.bk-on .page-head, body.bk-on .bk-side, body.bk-on .bk-bar { display: none !important; }
+  body.bk-on, body.bk-on .layout, body.bk-on #view, body.bk-on .page, body.bk-on .bk, body.bk-on .bk-main { display: block !important; margin: 0 !important; padding: 0 !important; max-width: none !important; background: none !important; }
+  body.bk-on::before, body.bk-on::after { display: none !important; }
+  body.bk-on .bk-render.ready .pagedjs_pages { zoom: 1; display: block; }
+  body.bk-on .bk-render .pagedjs_page { box-shadow: none; }
+  /* Page colours and the parchment print even when the print window's
+     "Background graphics" / "Print backgrounds" box is left unticked. */
+  body.bk-on .bk-render .pagedjs_page, body.bk-on .bk-render .pagedjs_page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -1,0 +1,8 @@
+/* As in the app: the app's dark colours. On top of base.css. */
+@page { margin: 17mm 16mm 18mm;
+  @top-right { content: string(world); font: italic 9pt "Cormorant Garamond", serif; color: #968a77; }
+  @bottom-center { content: counter(page); font: 9pt "Alegreya Sans", sans-serif; letter-spacing: .1em; color: #968a77; } }
+.book.look-app { --paper: #16120e; --ink: #e9e1d1; --ink2: #c9bda7; --soft: #968a77; --line: #3a3027; --accent: #d0664a; --gold: #c4a46a; --tint: #211b15; --pin: #c4553b; }
+.book.look-app .callout-info { --co: #6b9bd1; } .book.look-app .callout-tip { --co: #6fae7c; } .book.look-app .callout-important { --co: #a98bd6; } .book.look-app .callout-warning { --co: #d39a45; }
+.book.look-app .pc { background: #120e0b; }
+.book.look-app .pc h1, .book.look-app .pc p { color: #f2ead9; }

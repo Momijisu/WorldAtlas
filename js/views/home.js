@@ -352,6 +352,7 @@ export function viewWorld(wid) {
       <div class="hero-inner">
         <div class="hero-title"><h1>${esc(w.name)}</h1><div class="title-rule" aria-hidden="true"><span></span></div>${w.subtitle ? `<p class="world-subtitle">${esc(w.subtitle)}</p>` : ''}</div>
         <div class="actions">
+          <a class="btn" href="#/w/${w.id}/book" title="Choose articles and maps, and save them as a PDF">${icon('book-open-text')} Export PDF</a>
           <button class="btn" id="editWorld">${icon('gear-six')} World settings</button>
           <button class="btn primary" id="newArt">${icon('plus')} New article</button>
         </div>
