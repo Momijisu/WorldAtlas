@@ -22,7 +22,11 @@ run('sync: formats, layout 2 and newer data', async ({ browser, errors }) => {
     await p.waitForTimeout(500);
     return p;
   }
-  const sync = async (p) => { await p.evaluate(async () => (await import('./js/sync.js')).sync()); await p.waitForTimeout(300); };
+  // A save can start a sync of its own; wait until no sync is running or queued.
+  const sync = async (p) => {
+    await p.evaluate(async () => { const s = await import('./js/sync.js'); await s.sync(); for (let i = 0; i < 50 && s.getStatus().state === 'syncing'; i++) await new Promise((r) => setTimeout(r, 100)); await s.sync(); });
+    await p.waitForTimeout(300);
+  };
   const read = (path) => JSON.parse(files.get(path).body.toString());
   const write = (path, json) => files.set(path, { body: Buffer.from(JSON.stringify(json)), eTag: 'e' + drive.bump(), type: 'application/json' });
   const body = (p, title) => p.evaluate(async (t) => [...(await import('./js/store.js')).data.articles.values()].find((a) => a.title === t)?.body, title);
