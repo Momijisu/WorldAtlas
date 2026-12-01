@@ -25,6 +25,7 @@ import { viewMaps, viewMap } from './views/maps.js';
 import { viewTree } from './views/tree.js';
 import { viewGraph } from './views/graph.js';
 import { viewPrompts } from './views/prompts.js';
+import { viewBook } from './views/book.js';
 import { viewResolve } from './views/conflict.js';
 import { promptsEnabled } from './prompts.js';
 import { viewSettings, renderSyncCard, applyTheme } from './views/settings.js';
@@ -325,6 +326,7 @@ export function route({ keepScroll = false } = {}) {
     trash: () => viewTrash(wid),
     duplicates: () => viewDuplicates(wid),
     prompts: () => viewPrompts(wid),
+    book: () => viewBook(wid, { only: q.get('a') }),
     new: () => {
       const type = Object.hasOwn(TYPES, id || '') ? id : 'article';
       const num = (k) => (q.has(k) && q.get(k) !== '' && !isNaN(+q.get(k)) ? +q.get(k) : null);

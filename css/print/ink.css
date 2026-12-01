@@ -1,0 +1,4 @@
+/* Ink-friendly: light paper, dark ink, little colour. On top of base.css. */
+@page { margin: 17mm 16mm 18mm;
+  @top-right { content: string(world); font: italic 9pt "Cormorant Garamond", serif; color: #8a7a62; }
+  @bottom-center { content: counter(page); font: 9pt "Alegreya Sans", sans-serif; letter-spacing: .1em; color: #8a7a62; } }

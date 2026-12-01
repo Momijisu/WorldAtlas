@@ -59,6 +59,7 @@ export function viewArticle(wid, id, { section, version: vid } = {}) {
       </div>
       <div class="actions">
         <button class="btn quiet" id="addChild" title="Create an article nested under this one">${icon('plus')} Sub-article</button>
+        <a class="btn quiet" href="#/w/${wid}/book?a=${a.id}" title="Save this article as a PDF">${icon('download-simple')} PDF</a>
         <a class="btn quiet" href="#/w/${wid}/a/${a.id}/history" title="Earlier versions">${icon('clock-counter-clockwise')} History${versions > 1 ? ` <span class="muted">${versions}</span>` : ''}</a>
         <a class="btn primary" href="#/w/${wid}/a/${a.id}/edit${vers && !version.main ? `?v=${encodeURIComponent(version.id)}` : ''}">${icon('pencil-simple')} Edit</a>
       </div>

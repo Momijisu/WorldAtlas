@@ -1,0 +1,113 @@
+/* A book's pages (js/book.js), laid out by Paged.js. This sheet sets what every
+   look shares; each look (tome.css, ink.css, app.css) sets fonts, colours and
+   page margins on top. Paged.js turns the @page rules into the page boxes. */
+
+@page { margin: 17mm 16mm 18mm; }
+@page cover { margin: 0; @top-left { content: none; } @top-center { content: none; } @top-right { content: none; }
+  @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }
+
+.book {
+  /* Paper and ink; a look changes these. */
+  --paper: #fffdf8; --ink: #231c14; --ink2: #4a3f31; --soft: #7a6b57; --line: #d8cbb4;
+  --accent: #9b2f1e; --gold: #8a6a35; --tint: #f6efe2; --pin: #9b2f1e;
+  --head: var(--display); --body: var(--serif); --side: var(--sans);
+  /* The app's own tokens, so articles' callouts, tables and statblocks take the paper's colours. */
+  --text: var(--ink); --text-2: var(--ink2); --muted: var(--soft); --rule: var(--line); --rule-strong: var(--line);
+  --brass: var(--gold); --rubric: var(--accent); --link: var(--accent); --ink-1: var(--tint); --ink-2: var(--tint); --ink-3: var(--tint);
+  --secret-bg: color-mix(in srgb, var(--accent) 6%, transparent); --prose-size: 1;
+  color: var(--ink); font: 10.5pt/1.55 var(--body);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.book .callout-info { --co: #3b6ea8; } .book .callout-tip { --co: #3d7f4c; } .book .callout-important { --co: #7756a8; } .book .callout-warning { --co: #a76b14; }
+.book .pb-name { string-set: world content(text); display: block; height: 0; overflow: hidden; }
+.book a { color: var(--accent); text-decoration: none; }
+.book .wl { color: inherit; }
+.book img { max-width: 100%; }
+
+/* cover */
+.pc { page: cover; break-after: page; height: calc(var(--pagedjs-pagebox-height) - 2px); position: relative; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+.pc-img { position: absolute; inset: 0 0 32% 0; background-size: cover; background-position: center; }
+.pc-text { position: relative; text-align: center; padding: 0 20mm 36mm; }
+.pc h1 { font: 600 48pt/1 var(--head); font-variant: small-caps; letter-spacing: .05em; margin: 0; color: var(--ink); }
+.pc p { font: italic 500 15pt/1.3 var(--head); color: var(--ink2); margin: 6mm 0 0; }
+.pc-rule { display: flex; align-items: center; justify-content: center; gap: 4mm; margin: 6mm auto 0; width: 90mm; }
+.pc-rule::before, .pc-rule::after { content: ""; flex: 1; height: .6pt; background: var(--gold); }
+.pc-rule span { width: 2.4mm; height: 2.4mm; border: .6pt solid var(--gold); transform: rotate(45deg); }
+
+/* contents, with page numbers */
+.pt { break-after: page; }
+.pt h1, .pa-head h1, .pm h1, .ptl h1 { font: 600 26pt/1.05 var(--head); font-variant: small-caps; letter-spacing: .03em; margin: 0; color: var(--ink); }
+.pt h1 { text-align: center; margin-bottom: 8mm; }
+.pt h3 { font: 500 8pt var(--side); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin: 6mm 0 1.5mm; padding-bottom: 1.2mm; border-bottom: .5pt solid var(--line); break-after: avoid; }
+.pt ol { list-style: none; padding: 0; margin: 0; }
+.pt li { font: 11pt/1.8 var(--body); break-inside: avoid; }
+.pt li a { display: flex; align-items: baseline; gap: 1.5mm; color: var(--ink); }
+.pt li a i { flex: 1; border-bottom: .9pt dotted var(--soft); }
+.pt li a::after { content: target-counter(attr(href), page); font-variant-numeric: tabular-nums; }
+
+/* articles */
+.pa { break-before: page; }
+.pa-head { border-bottom: .6pt solid var(--line); padding-bottom: 3mm; margin-bottom: 5mm; }
+.pa-type { font: 500 7.5pt var(--side); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 1.5mm; }
+.pa-aka { color: var(--soft); font-style: italic; margin-top: 1mm; }
+.pa-box { float: right; width: 62mm; margin: 0 0 4mm 7mm; border: .6pt solid var(--line); padding: 3.5mm; background: var(--tint); break-inside: avoid; font: 9pt/1.35 var(--body); }
+.pa-box .pa-pic { width: 100%; max-height: 80mm; object-fit: cover; display: block; margin-bottom: 3mm; }
+.pa-box dl { display: grid; grid-template-columns: auto 1fr; margin: 0; }
+.pa-box dt, .pa-box dd { padding: 1.3mm 0; border-top: .5pt solid var(--line); margin: 0; }
+.pa-box dt { font: 500 6.8pt/2 var(--side); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); padding-right: 3mm; }
+.pa-box .ib-sec { grid-column: 1 / -1; font: 500 6.5pt var(--side); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); padding: 2.5mm 0 .8mm; border-top: .5pt solid var(--line); }
+.pa-box .ib-sec + dt, .pa-box .ib-sec + dt + dd { border-top: 0; }
+.pa-tags { margin-top: 2mm; font: 8pt var(--side); color: var(--soft); }
+.pa .lead { font: italic 500 13.5pt/1.4 var(--head); color: var(--ink2); margin: 0 0 4mm; }
+.pa .prose { font: 10.5pt/1.6 var(--body); color: var(--ink); }
+.pa .prose h1 { font-size: 19pt; }
+.pa .prose h2 { font-size: 16pt; }
+.pa .prose h3 { font-size: 13pt; }
+.pa .prose h1, .pa .prose h2, .pa .prose h3, .pa .prose h4 { break-after: avoid; }
+.pa .prose > p:first-child::first-letter { color: var(--accent); }
+.pa-ver { clear: both; margin-top: 6mm; }
+.pa-ver > h2 { font: 600 17pt/1.1 var(--head); font-variant: small-caps; border-bottom: .6pt solid var(--line); padding-bottom: 1.5mm; margin: 0 0 3mm; }
+.pa-ver > h2 small { font: italic 400 11pt var(--head); color: var(--soft); font-variant: normal; }
+.book .statblock, .book .callout, .book .script-block, .book .excerpt, .book tr, .book img, .book .pa-secret { break-inside: avoid; }
+.book .wa-table { border: 0; background: none; box-shadow: none; }
+.book .wa-table-scroll { overflow: visible !important; max-height: none !important; }
+.book .dice-btn { all: unset; }
+.book .dice-btn svg { display: none; }
+.book .excerpt-source { color: var(--soft); font-style: italic; }
+.pa-secret { clear: both; margin-top: 5mm; border: .8pt dashed var(--accent); padding: 3mm 4mm; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.pa-secret-h { font: 600 7.5pt var(--side); letter-spacing: .18em; text-transform: uppercase; color: var(--accent); display: flex; gap: 1.5mm; align-items: center; margin-bottom: 1.5mm; }
+.pa-secret-h svg { width: 3mm; height: 3mm; }
+.pa-rels { clear: both; margin-top: 6mm; padding-top: 2mm; border-top: .5pt solid var(--line); font: 9pt/1.45 var(--body); color: var(--ink2); break-inside: avoid; }
+.pa-rels h4 { font: 500 7pt var(--side); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin: 0 0 1mm; }
+.pa-rels p { margin: 0; }
+
+/* maps: the picture as large as the page allows, then its key */
+.pm { break-before: page; }
+.pm h1 { font-size: 20pt; margin-bottom: 4mm; }
+.pm-img { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+.pm-img img { display: block; max-width: 100%; max-height: 170mm; border: .6pt solid var(--line); }
+.pm-img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pm-img polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke: var(--c); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-dasharray: 4 3; }
+.pm-pin { position: absolute; transform: translate(-50%, -50%); min-width: 5mm; height: 5mm; padding: 0 1mm; box-sizing: border-box; border-radius: 99px; background: var(--pin); color: #fff;
+  font: 700 7pt/5mm var(--side); text-align: center; border: .7pt solid #fff; box-shadow: 0 .4mm 1mm rgba(0,0,0,.35); }
+.pm-key { list-style: none; columns: 3; column-gap: 7mm; margin: 5mm 0 0; padding: 0; font: 9.5pt/1.5 var(--body); }
+.pm-key li { break-inside: avoid; display: flex; gap: 2mm; align-items: baseline; }
+.pm-n { min-width: 4.5mm; color: var(--accent); font: 700 8.5pt var(--side); text-align: right; }
+.pm-n.on-map::before { content: "·"; }
+.pm-sw { width: 3mm; height: 3mm; flex: none; align-self: center; border: 1pt dashed var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+
+/* timeline */
+.ptl { break-before: page; }
+.ptl h1 { margin-bottom: 6mm; }
+.ptl dl { display: grid; grid-template-columns: 38mm 1fr; margin: 0; }
+.ptl dt, .ptl dd { padding: 1.6mm 0; border-top: .5pt solid var(--line); margin: 0; break-inside: avoid; }
+.ptl dt { font: 500 8.5pt/1.6 var(--side); color: var(--gold); padding-right: 4mm; }
+.ptl dd span { color: var(--ink2); }
+
+/* articles one after another, not each on a new page */
+.book.run-on .pa { break-before: auto; margin-top: 9mm; }
+.book.run-on .pt + .pa, .book.run-on .pm + .pa { break-before: page; margin-top: 0; }
+
+/* Pages are the same on every device: undo the app's narrow-screen layouts. */
+.book .statblock.two .sb-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.book .statblock .sb-abilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }

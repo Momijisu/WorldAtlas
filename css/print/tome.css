@@ -1,0 +1,94 @@
+/* 5e book: two columns on parchment, after the layout and colours of The
+   Homebrewery's 5e PHB theme (MIT, https://github.com/naturalcrit/homebrewery),
+   with the app's own fonts, parchment and borders. On top of base.css. */
+@page { margin: 1.4cm 1.9cm 1.7cm; }
+@page :right {
+  @bottom-left { content: string(world); font: 500 7pt "Alegreya Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #C9AD6A; }
+  @bottom-right { content: counter(page); font: 700 9pt "Alegreya Sans", sans-serif; color: #C9AD6A; } }
+@page :left {
+  @bottom-left { content: counter(page); font: 700 9pt "Alegreya Sans", sans-serif; color: #C9AD6A; } }
+
+.book.look-tome { --paper: #EEE5CE; --ink: #000; --ink2: #2b2116; --soft: #766649; --line: #C0AD6A; --accent: #58180D; --gold: #C0AD6A; --tint: #FAF7EA; --pin: #58180D;
+  --head: "Alegreya Sans", sans-serif; --body: "Alegreya", serif; --side: "Alegreya Sans", sans-serif;
+  font: 9.6pt/1.25 var(--body); }
+.look-tome a { color: inherit; text-decoration: underline; text-decoration-color: #C0AD6A; text-underline-offset: 2px; }
+.look-tome .pt h1 , .look-tome .pa-head h1 , .look-tome .pm h1 , .look-tome .ptl h1 , .look-tome .pc h1 , .look-tome .pa-ver > h2 , .look-tome .prose h1 , .look-tome .prose h2 , .look-tome .prose h3 , .look-tome .prose h4 { font-family: var(--head); font-variant: small-caps; font-weight: 700; letter-spacing: 0; color: #58180D; }
+
+/* cover */
+.look-tome .pc-img { inset: 0 0 30% 0; }
+.look-tome .pc h1 { font-size: 50pt; font-weight: 700; line-height: 1; }
+.look-tome .pc p { color: #58180D; }
+.look-tome .pc-rule::before { height: 2pt; background: linear-gradient(90deg, transparent, #9C2B1B); }
+.look-tome .pc-rule::after { height: 2pt; background: linear-gradient(90deg, #9C2B1B, transparent); }
+.look-tome .pc-rule span { border-color: #9C2B1B; background: #9C2B1B; }
+
+/* contents */
+.look-tome .pt h1 { font-size: 25pt; }
+.look-tome .pt h3 { font: 700 13pt var(--head); font-variant: small-caps; letter-spacing: 0; text-transform: none; color: #58180D; border-bottom: 2px solid #C0AD6A; padding-bottom: 0; }
+.look-tome .pt li { font: 9.6pt/1.8 var(--body); }
+.look-tome .pt li a { text-decoration: none; color: #000; }
+.look-tome .pt li a i { border-bottom: .05cm dotted #000; }
+
+/* articles: two columns, the title across both */
+.look-tome .pa, .look-tome .ptl { columns: 2; column-gap: .9cm; }
+.look-tome .pa-head, .look-tome .ptl h1 { column-span: all; border: 0; margin-bottom: 3mm; padding: 0; }
+.look-tome .pa-head h1 { font-size: 25pt; line-height: 1; }
+.look-tome .pa-type { font: italic 9pt var(--body); letter-spacing: 0; text-transform: none; color: #766649; }
+.look-tome .pa .lead { font: italic 9.6pt/1.35 var(--body); color: #2b2116; }
+.look-tome .pa .prose { font: 9.6pt/1.25 var(--body); color: #000; }
+.look-tome .prose p { margin: 0 0 .5em; }
+.look-tome .prose p + p { text-indent: 1em; margin-top: -.5em; }
+.look-tome .prose h1 { font-size: 19pt; margin: 1em 0 .2em; }
+.look-tome .prose h2 { font-size: 16pt; border: 0; padding: 0; margin: 1em 0 .2em; }
+.look-tome .prose h3 { font-size: 12.5pt; border-bottom: 2px solid #C0AD6A; padding-bottom: 0; margin: .9em 0 .3em; }
+.look-tome .prose h4 { font-size: 11pt; margin: .8em 0 .2em; }
+.look-tome .pa .prose > p:first-child::first-letter { float: left; font: 700 40pt/.8 "Cormorant Garamond", serif; margin: .02em .06em 0 0; padding: 0; color: #58180D; }
+.look-tome .prose li::marker { color: #000; }
+.look-tome .prose blockquote { font: italic 9.6pt/1.3 var(--body); color: #2b2116; border-left: 0; padding: 0 1em; }
+
+/* the infobox as a descriptive box at the top of the first column */
+.look-tome .pa-box { float: none; width: auto; background: #FAF7EA; border: 0; padding: 2.5mm 3mm; margin: 1.8mm 1.8mm 6mm; font: 8.8pt/1.2 var(--side);
+  box-shadow: 0 0 0 1.4mm #FAF7EA, 0 0 0 1.8mm #C0AD6A, 1px 4px 10px 1.8mm rgba(0,0,0,.2); }
+.look-tome .pa-box .pa-pic { max-height: 70mm; }
+.look-tome .pa-box dt { font: 700 8pt/1.5 var(--side); letter-spacing: 0; text-transform: none; color: #58180D; }
+.look-tome .pa-box dt, .look-tome .pa-box dd { border-top: 1px solid #e3d8bb; padding: .9mm 0; }
+.look-tome .pa-box .ib-sec { color: #58180D; font: 700 9.5pt var(--side); font-variant: small-caps; letter-spacing: 0; text-transform: none; border-top: 0; border-bottom: 2px solid #C0AD6A; padding: 2mm 0 .3mm; margin-bottom: .6mm; }
+.look-tome .pa-box .ib-sec + dt, .look-tome .pa-box .ib-sec + dt + dd { border-top: 0; }
+
+/* callouts as note boxes */
+.look-tome .callout { background: #E0E5C1; border: 0; border-radius: 0; padding: 2mm 3mm; font: 8.8pt/1.25 var(--side); color: #000;
+  box-shadow: 0 -1.2mm 0 -.4mm #26251f, 0 1.2mm 0 -.4mm #26251f, 1px 4px 10px rgba(0,0,0,.22); margin: 4mm 0; }
+.look-tome .callout-title { color: #000; font: 700 10pt var(--side); font-variant: small-caps; }
+.look-tome .callout-title svg { display: none; }
+.look-tome .callout .prose, .look-tome .callout-body { font: inherit; }
+
+/* tables, striped */
+.look-tome .prose table { font: 8.6pt/1.3 var(--side); }
+.look-tome .prose th { font: 700 8.6pt var(--side); letter-spacing: 0; text-transform: none; color: #000; border: 0; padding: .6mm 1.2mm; }
+.look-tome .prose td { border: 0; padding: .6mm 1.2mm; }
+.look-tome .prose tbody tr > * { background: transparent; }
+.look-tome .prose tbody tr:nth-child(odd) { background: #E0E5C1; }
+
+/* statblock: across both columns, orange bars, red tapered rules */
+.look-tome .statblock { column-span: all; background: #F2E5B5; border: 0; border-radius: 0; padding: 3mm 4mm; margin: 5mm 0;
+  box-shadow: 0 -1.6mm 0 -.3mm #E69A28, 0 1.6mm 0 -.3mm #E69A28, 1px 4px 14px rgba(0,0,0,.3); font: 8.8pt/1.25 var(--side); color: #000; }
+.look-tome .statblock .sb-name { font: 700 17pt/1 var(--head); font-variant: small-caps; color: #58180D; }
+.look-tome .statblock .sb-type { color: #000; }
+.look-tome .statblock .sb-h { font: 500 12pt var(--head); font-variant: small-caps; color: #58180D; border-bottom: 1.5px solid #58180D; }
+.look-tome .statblock .stat-line > b , .look-tome .statblock .sb-ab tbody th , .look-tome .statblock .sb-cr b { color: #58180D; }
+.look-tome .statblock .sb-top , .look-tome .statblock .sb-abilities { position: relative; padding-top: 2.4mm; }
+.look-tome .statblock .sb-top::before , .look-tome .statblock .sb-abilities::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1.6mm; background: #9C2B1B; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.look-tome .statblock .sb-ab tbody tr > * { background: transparent; }
+.look-tome .statblock .sb-body { font: 8.8pt/1.25 var(--side); }
+
+/* handwriting, secrets, relationships */
+.look-tome .script-block { background: #FAF7EA; border: 0; box-shadow: 1px 3px 10px rgba(0,0,0,.22); }
+.look-tome .pa-secret { border: 0; background: #E0E5C1; box-shadow: 0 -1.2mm 0 -.4mm #58180D, 0 1.2mm 0 -.4mm #58180D; }
+.look-tome .pa-rels { column-span: all; border-top: 2px solid #C0AD6A; font: 8.6pt/1.4 var(--side); }
+.look-tome .pa-rels h4 { color: #58180D; letter-spacing: 0; text-transform: none; font: 700 10pt var(--head); font-variant: small-caps; }
+
+/* maps, timeline */
+.look-tome .pm-img img { border: 0; box-shadow: 1px 4px 14px rgba(0,0,0,.3); }
+.look-tome .pm-key { font: 8.8pt/1.5 var(--side); }
+.look-tome .ptl dl { grid-template-columns: 26mm 1fr; font: 8.8pt/1.3 var(--side); }
+.look-tome .ptl dt { color: #58180D; font-weight: 700; }
