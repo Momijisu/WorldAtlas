@@ -3,7 +3,7 @@
 //
 // What goes in is kept with the world as world.book, so it syncs:
 //   look, page          'tome' | 'ink' | 'app', 'letter' | 'a4'
-//   texture             false: plain pages for a look with a texture (the 5e book's parchment)
+//   texture             false: plain pages for a look with a texture (the Fantasy book's parchment)
 //   parts               { cover, toc, maps, timeline, pictures, rels, versions, newPage }
 //   skipTypes           templates left out
 //   picks               { articleId: true | false }: an article ticked or unticked
@@ -26,7 +26,7 @@ import { icon } from './icons.js';
 // The looks a book can have. Each is a stylesheet in css/print/, on top of
 // css/print/base.css; a look of your own would be one more entry.
 export const LOOKS = {
-  tome: { label: '5e book', css: 'css/print/tome.css', page: 'letter', texture: 'Parchment texture' },
+  tome: { label: 'Fantasy book', css: 'css/print/tome.css', page: 'letter', texture: 'Parchment texture' },
   ink: { label: 'Ink-friendly', css: 'css/print/ink.css', page: 'a4' },
   app: { label: 'As in the app', css: 'css/print/app.css', page: 'a4' },
 };

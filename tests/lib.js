@@ -1,7 +1,8 @@
 // Shared helpers for the browser tests (Playwright + Chromium).
 // Each test file runs on its own: `node tests/<name>.test.js`, against the app
 // served at WA_URL (default http://localhost:8766/; tests/run.sh starts one).
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+const fs = require('fs');
 
 const URL = process.env.WA_URL || 'http://localhost:8766/';
 
@@ -14,17 +15,27 @@ function check(name, ok, detail = '') {
 }
 
 // Run a test body with a browser; page errors anywhere count as a failure.
-function run(title, body) {
+// Chromium always; with { also: ['firefox', 'webkit'] }, those too when
+// Playwright has them installed (npx playwright install firefox webkit),
+// skipped with a note when not.
+function run(title, body, { also = [] } = {}) {
   console.log(title);
   (async () => {
-    const browser = await chromium.launch();
-    const errors = [];
-    try {
-      await body({ browser, errors, newPage: (opts) => newPage(browser, errors, opts) });
-    } finally {
-      await browser.close();
+    for (const name of ['chromium', ...also]) {
+      const engine = playwright[name];
+      if (name !== 'chromium') {
+        if (!fs.existsSync(engine.executablePath())) { console.log(`  skip ${name}: not installed here (npx playwright install ${name})`); continue; }
+        console.log(`  in ${name}:`);
+      }
+      const browser = await engine.launch();
+      const errors = [];
+      try {
+        await body({ browser, errors, engine: name, newPage: (opts) => newPage(browser, errors, opts) });
+      } finally {
+        await browser.close();
+      }
+      check(`no page errors${name === 'chromium' ? '' : ` (${name})`}`, !errors.length, errors);
     }
-    check('no page errors', !errors.length, errors);
     process.exit(failures ? 1 : 0);
   })().catch((e) => { console.log(`  FAIL crashed: ${e.message}`); process.exit(1); });
 }

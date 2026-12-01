@@ -1,10 +1,10 @@
 // The Book page: a PDF of the world. Opening it from the world overview and from
 // an article, its pages (laid out by Paged.js) with a contents list that has page
-// numbers, secrets left out unless chosen (and never remembered), the 5e book's
+// numbers, secrets left out unless chosen (and never remembered), the Fantasy book's
 // parchment texture (optional), leaving out a
 // template, an article or a heading (kept with the world), links between
 // articles inside the book, hidden map pins, the looks, and printing only the
-// pages.
+// pages. Runs in Firefox and WebKit too when Playwright has them installed.
 const { run, check, openExample, go, store } = require('./lib');
 
 run('book: export a PDF', async ({ newPage }) => {
@@ -97,9 +97,9 @@ run('book: export a PDF', async ({ newPage }) => {
   const map = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pagedjs_pages .pm-pin').length, key: document.querySelectorAll('.pagedjs_pages .pm-key li').length }));
   check('a hidden pin isn’t drawn on the map, but is in its key', map.drawn === 3 && map.key === 6, map);
 
-  // ---- the 5e book's parchment texture
+  // ---- the Fantasy book's parchment texture
   const bg = () => p.evaluate(() => getComputedStyle(document.querySelector('.pagedjs_page')).backgroundImage);
-  check('the 5e book’s pages have a parchment texture', (await bg()).includes('parchment.jpg'), await bg());
+  check('the Fantasy book’s pages have a parchment texture', (await bg()).includes('parchment.jpg'), await bg());
   await p.uncheck('[data-k="texture"]');
   await settled();
   check('…which can be turned off, for plain pages', (await bg()) === 'none' && (await book()).texture === false, await bg());
@@ -137,4 +137,4 @@ run('book: export a PDF', async ({ newPage }) => {
   check('an article’s PDF button makes a PDF of just that article', !one.cover && one.arts === 1 && (await text()).includes('Lantern Guild'), one);
   await go(p, `#/w/${wid}`);
   check('leaving the page removes its print styles', await p.evaluate(() => !document.querySelector('style[data-pagedjs-inserted-styles]') && !document.body.classList.contains('bk-on')));
-});
+}, { also: ['firefox', 'webkit'] });

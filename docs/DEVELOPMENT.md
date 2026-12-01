@@ -60,6 +60,8 @@ tests/                browser tests
 
 `tests/run.sh maps` runs only the tests whose names contain "maps". A failing test exits non-zero and names what broke.
 
+The tests run in Chromium. The `book` test (PDF export) also runs in Firefox and WebKit when Playwright has them (`npx playwright install firefox webkit`), and says it skipped them when it doesn't.
+
 What they cover:
 - every main page opening (`smoke`);
 - OneDrive sync end to end against a fake drive (`sync`): migration, a second device, merging, rename, delete, old-version files, throttling, retries, and one stuck world not blocking the others;

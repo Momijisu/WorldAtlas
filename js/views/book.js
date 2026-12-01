@@ -235,16 +235,20 @@ export function viewBook(wid, { only = null } = {}) {
   $('#bkSave').onclick = async () => {
     while (drawing || timer && !pagesBox.querySelector('.pagedjs_pages')) await new Promise((r) => setTimeout(r, 100));
     if (!pagesBox.querySelector('.pagedjs_pages')) return;
-    // The browser names the PDF after the page's title.
+    // The browser names the PDF after the page's title. Safari reads it after
+    // print() returns, so it's put back once printing is over.
     const title = document.title;
     document.title = single ? single.title : w.name;
+    restoreTitle = () => { document.title = title; restoreTitle = null; };
+    addEventListener('afterprint', restoreTitle, { once: true });
     window.print();
-    document.title = title;
   };
+  let restoreTitle = null;
 
   drawSide();
   draw();
   state.cleanup = () => {
+    if (restoreTitle) { removeEventListener('afterprint', restoreTitle); restoreTitle = null; }
     clearTimeout(timer);
     document.body.classList.remove('bk-on');
     pagedStyles().forEach((el) => el.remove());

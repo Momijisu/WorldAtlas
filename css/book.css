@@ -71,4 +71,7 @@
   body.bk-on::before, body.bk-on::after { display: none !important; }
   body.bk-on .bk-render.ready .pagedjs_pages { zoom: 1; display: block; }
   body.bk-on .bk-render .pagedjs_page { box-shadow: none; }
+  /* Page colours and the parchment print even when the print window's
+     "Background graphics" / "Print backgrounds" box is left unticked. */
+  body.bk-on .bk-render .pagedjs_page, body.bk-on .bk-render .pagedjs_page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
