@@ -271,4 +271,3 @@ const picture = async (id) => {
 Under consideration, not yet made (a new `version` will say when they are):
 
 - **Smaller files:** articles split into one file per template (`articles/character.json`, `articles/location.json`, …) instead of all in `world.json`, so other tools and syncing deal with smaller pieces. A reader written for version 1 would then need updating; the manifest's `version` will tell it.
-- **Player editions:** a copy of a world made for players, without GM notes, hidden articles or secret sections, marked as such in the manifest.
