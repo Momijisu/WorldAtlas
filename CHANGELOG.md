@@ -1,5 +1,9 @@
 # What's new
 
+## 1.74.0
+
+- **Article versions:** show one article in more than one state, like a character before and after an event, as tabs. In the editor, **Add a version** above the summary. Each version has its own summary, text, infobox values and pictures; infobox values you don't change come from the main version (the editor shows them greyed out, "Same as Queen: Human"). The title, relationships, tags, dates and map pins are shared, so links, family trees and maps still point at one article. On the article, the tabs sit under the title, values that differ from the main version are marked with a dot, and the main version opens first: **This version** in the editor renames, reorders, makes another version main, or deletes one.
+
 ## 1.73.1 · 25 November 2026
 
 - **A hidden region's name stays hidden,** even when you hover over it or pick it in the key, so it isn't shown twice over the name on the map image. Hovering still outlines it, and clicking still opens its card. Hidden pins still show their name on hover.

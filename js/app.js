@@ -333,10 +333,10 @@ export function route({ keepScroll = false } = {}) {
     a: () => {
       const a = store.article(id);
       if (a?.worldId !== wid) return null;
-      if (sub === 'edit') return viewEditor(wid, structuredClone(a), false, { prompt: q.get('prompt') });
+      if (sub === 'edit') return viewEditor(wid, structuredClone(a), false, { prompt: q.get('prompt'), version: q.get('v') });
       if (sub === 'history') return viewHistory(wid, id);
       if (sub === 'resolve') return viewResolve(wid, id);
-      return viewArticle(wid, id, { section: q.get('s') });
+      return viewArticle(wid, id, { section: q.get('s'), version: q.get('v') });
     },
   };
   const fn = sec ? (Object.hasOwn(routes, sec) ? routes[sec] : null) : () => viewWorld(wid);

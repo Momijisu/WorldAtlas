@@ -2,6 +2,7 @@ import * as db from './db.js';
 import { uid } from './util.js';
 
 import { TYPES, outlineOf, stripPrompts, PROMPT_LINE } from './templates.js';
+import { versionsText, mapVersionsText } from './versions.js';
 export { TYPES, GROUPS, sectionsOf } from './templates.js';
 
 export const data = { worlds: new Map(), articles: new Map(), maps: new Map(), history: new Map() };
@@ -177,8 +178,13 @@ export async function resolveConflict(id, content) {
 
 const CONTENT_KEYS = ['title', 'aliases', 'type', 'parentId', 'tags', 'summary', 'body', 'fields', 'gmNotes', 'image', 'imagePos', 'imageZoom', 'banner', 'bannerZoom', 'bannerPos', 'mapId',
   'start', 'startM', 'startD', 'end', 'endM', 'endD', 'dateLabel', 'relations', 'table']; // table: 1.56 only (now in the text)
-// (No aliases and an empty list read the same, so older articles don't look changed.)
-export const contentOf = (a) => Object.fromEntries(CONTENT_KEYS.map((k) => [k, k === 'aliases' ? (a.aliases?.length ? a.aliases : null) : a[k] ?? null]));
+// (No aliases and an empty list read the same, so older articles don't look changed.
+// Versions count only when an article has them, so articles without any, and their
+// history from before versions existed, read the same as they always have.)
+export const contentOf = (a) => ({
+  ...Object.fromEntries(CONTENT_KEYS.map((k) => [k, k === 'aliases' ? (a.aliases?.length ? a.aliases : null) : a[k] ?? null])),
+  ...(a.versions?.length > 1 ? { versions: a.versions } : {}),
+});
 
 async function recordVersion(a) {
   const last = historyOf(a.id)[0];
@@ -214,6 +220,7 @@ export async function restoreVersion(h) {
   const cur = data.articles.get(h.articleId) || {};
   const a = { ...cur, ...structuredClone(h.snapshot), id: h.articleId, worldId: h.worldId, deleted: undefined };
   delete a.deleted;
+  if (!h.snapshot.versions) delete a.versions; // a version saved before it had versions
   return save('articles', a);
 }
 
@@ -271,7 +278,7 @@ export function linkedTitles(text) {
 }
 
 export function articleText(a) {
-  return [a.summary, a.body, a.gmNotes, ...Object.values(a.fields || {})].join('\n');
+  return [a.summary, a.body, a.gmNotes, ...Object.values(a.fields || {}), versionsText(a)].join('\n');
 }
 
 export function backlinks(a) {
@@ -285,7 +292,7 @@ export async function renameReferences(wid, oldTitle, newTitle) {
   const fix = (s) => (s ? s.replace(re, (_, sec, lbl) => `[[${newTitle}${sec || ''}${lbl || ''}]]`) : s);
   for (const o of articlesOf(wid)) {
     const fields = Object.fromEntries(Object.entries(o.fields || {}).map(([k, v]) => [k, fix(v)]));
-    const next = { ...o, summary: fix(o.summary), body: fix(o.body), gmNotes: fix(o.gmNotes), fields };
+    const next = { ...o, summary: fix(o.summary), body: fix(o.body), gmNotes: fix(o.gmNotes), fields, ...(o.versions ? { versions: mapVersionsText(o, fix) } : {}) };
     if (JSON.stringify(next) !== JSON.stringify(o)) await save('articles', next);
   }
 }

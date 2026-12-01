@@ -699,3 +699,30 @@ button.type-choice.new-tpl small { display: block; color: var(--muted); font-siz
 /* …and in the editor's Live view: the same faint line, without the callout's label or bar. */
 .live-editor .cm-line.cm-callout[data-callout="Prompt"] { font: italic 400 .95rem/1.7 var(--serif); color: var(--muted); border-left: 0; padding-left: 0 !important; background: none; }
 .live-editor .cm-callout-named[data-callout="Prompt"]::before { content: none; }
+
+/* ---------- article versions (before and after an event, say) ---------- */
+.ver-bar { display: flex; align-items: flex-end; flex-wrap: wrap; border-bottom: 1px solid var(--rule); margin: -.6rem 0 1.6rem; }
+.ver-bar .ver-label { font: 500 .68rem var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin: 0 1rem .75rem 0; }
+.ver-tab { display: grid; gap: .1rem; padding: .55rem 1.1rem .6rem; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none !important; }
+.ver-tab b { font: 600 1.15rem var(--display); color: var(--text-2); }
+.ver-tab small { font: 500 .74rem var(--sans); color: var(--muted); }
+.ver-tab:hover b { color: var(--text); }
+.ver-tab.on { border-bottom-color: var(--brass); }
+.ver-tab.on b { color: var(--text); }
+.ver-main { display: inline-block; font: 600 .56rem var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--brass); border: 1px solid color-mix(in srgb, var(--brass) 55%, transparent); border-radius: 3px; padding: 0 .3rem; margin-left: .45rem; vertical-align: .22em; }
+.infobox-type .ver-of { font: 500 .7rem var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.infobox dd.ver-diff::before, .ver-dot { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--brass); }
+.infobox dd.ver-diff::before { margin-right: .45rem; vertical-align: .15em; }
+.ver-legend { font-size: .78rem; color: var(--muted); text-align: center; margin: .5rem 0 0; }
+.ver-legend .ver-dot { vertical-align: .1em; margin-right: .2rem; }
+@media (max-width: 700px) { .ver-tab { padding: .45rem .8rem .5rem; } .ver-tab b { font-size: 1.05rem; } .ver-bar .ver-label { width: 100%; margin-bottom: .2rem; } }
+
+/* Editing versions: tabs above everything a version has its own of. */
+.ver-edit { margin: .2rem 0 .8rem; }
+.ver-edit .ver-add-first small { color: var(--muted); font-weight: 400; margin-left: .3rem; }
+.ver-tabs { display: flex; align-items: flex-end; flex-wrap: wrap; gap: .2rem; border-bottom: 1px solid var(--rule); }
+.ver-tabs .vt { all: unset; cursor: pointer; padding: .45rem .9rem .5rem; font: 600 1.02rem var(--display); color: var(--text-2); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 .4rem; }
+.ver-tabs .vt small { font: 500 .72rem var(--sans); color: var(--muted); }
+.ver-tabs .vt.on { color: var(--text); border-bottom-color: var(--brass); }
+.ver-tabs .vt:focus-visible { outline: 2px solid var(--brass); }
+.ver-tabs .btn { margin-bottom: .3rem; }

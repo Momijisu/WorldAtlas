@@ -13,10 +13,15 @@ import { edgeOf } from '../edges.js';
 import { mountMap } from '../mapview.js';
 import { drawTree, articleTreeKind } from './tree.js';
 import { itemTitle, linkedArticle, applyMarkers } from './maps.js';
+import { versionsOf, versionView } from '../versions.js';
 
-export function viewArticle(wid, id, { section } = {}) {
+export function viewArticle(wid, id, { section, version: vid } = {}) {
   const w = store.world(wid);
-  const a = store.article(id);
+  const art = store.article(id);
+  // An article with versions (before and after an event, say) shows one at a
+  // time; the rest of the page (relationships, maps, backlinks) is the same for all.
+  const { version, shown: a, differs } = versionView(art, vid);
+  const vers = versionsOf(art);
   const cal = calendarOf(w);
   setTitle(a.title);
   const t = TYPES[a.type] || TYPES.article;
@@ -55,17 +60,19 @@ export function viewArticle(wid, id, { section } = {}) {
       <div class="actions">
         <button class="btn quiet" id="addChild" title="Create an article nested under this one">${icon('plus')} Sub-article</button>
         <a class="btn quiet" href="#/w/${wid}/a/${a.id}/history" title="Earlier versions">${icon('clock-counter-clockwise')} History${versions > 1 ? ` <span class="muted">${versions}</span>` : ''}</a>
-        <a class="btn primary" href="#/w/${wid}/a/${a.id}/edit">${icon('pencil-simple')} Edit</a>
+        <a class="btn primary" href="#/w/${wid}/a/${a.id}/edit${vers && !version.main ? `?v=${encodeURIComponent(version.id)}` : ''}">${icon('pencil-simple')} Edit</a>
       </div>
     </div>
     ${a.conflict ? `<div class="conflict-banner">${icon('warning')}<div><b>Conflicting edits.</b> This article was changed on two devices before they synced. Both versions are kept until you choose.
       <div class="actions left" style="margin-top:.7rem"><a class="btn small primary" href="#/w/${wid}/a/${a.id}/resolve">${icon('arrows-out-cardinal')} Resolve conflict</a></div></div></div>` : ''}
+    ${vers ? `<nav class="ver-bar" aria-label="Versions"><span class="ver-label">Versions</span>${vers.map((v) => `<a class="ver-tab${v === version ? ' on' : ''}" href="#/w/${wid}/a/${a.id}${v.main ? '' : `?v=${encodeURIComponent(v.id)}`}"${v === version ? ' aria-current="page"' : ''}>
+        <b>${esc(v.name || 'Untitled')}${v.main ? '<span class="ver-main" title="Opens first">Main</span>' : ''}</b>${v.when ? `<small>${esc(v.when)}</small>` : ''}</a>`).join('')}</nav>` : ''}
     <div class="article-grid">
       <div class="article-main">
         ${promptsAnsweredBy(wid, a.id).map((p) => `<div class="prompt-callout small">${icon('feather')}<div><div class="eyebrow">Answers the prompt</div><p>${esc(p.text)}</p></div></div>`).join('')}
         <details class="toc" id="toc" hidden open><summary>${icon('list-bullets')} Contents</summary><ol></ol></details>
         ${a.summary ? `<p class="lead">${renderInline(a.summary, wid)}</p>` : ''}
-        ${a.body ? `<div class="prose" data-article="${a.id}">${render(a.body, wid)}</div>` : `<div class="empty-state small"><p>Nothing written yet. <a href="#/w/${wid}/a/${a.id}/edit">Start writing</a>.</p></div>`}
+        ${a.body ? `<div class="prose" data-article="${a.id}">${render(a.body, wid)}</div>` : `<div class="empty-state small"><p>Nothing written yet. <a href="#/w/${wid}/a/${a.id}/edit${vers && !version.main ? `?v=${encodeURIComponent(version.id)}` : ''}">Start writing</a>.</p></div>`}
         ${a.gmNotes ? `<details class="secret"><summary>${icon('lock-simple')} Secrets &amp; GM notes</summary><div class="prose no-dropcap">${render(a.gmNotes, wid)}</div></details>` : ''}
         ${map ? `${flourish()}<div class="section-head" style="margin-top:0"><h2>Map</h2>
           <a class="btn small" href="#/w/${wid}/m/${map.id}">${icon('arrow-square-out')} Open ${esc(map.name)}</a></div>
@@ -84,14 +91,15 @@ export function viewArticle(wid, id, { section } = {}) {
       <aside class="infobox"><div class="infobox-inner">
         ${a.image ? `<div class="zoom-frame infobox-frame"><img class="infobox-img" data-img="${a.image}" alt="" style="object-position:${posCSS(a.imagePos)};${zoomCSS(a.imagePos, a.imageZoom)}"></div>` : ''}
         <div class="infobox-title">${esc(a.title)}</div>
-        <div class="infobox-type"><a href="#/w/${wid}/t/${a.type}">${t.label}</a></div>
+        <div class="infobox-type"><a href="#/w/${wid}/t/${a.type}">${t.label}</a>${vers ? ` <span class="ver-of">· ${esc(version.name || '')}</span>` : ''}</div>
         ${fieldCount || date || crumbs.length || onMaps.length ? `<dl>
           ${date ? `<dt>Date</dt><dd>${esc(date)}</dd>` : ''}
-          ${sections.map((sec) => `${sections.length > 1 ? `<div class="ib-sec">${esc(sec.name)}</div>` : ''}${sec.entries.map(([k, v]) => `<dt>${esc(k)}</dt><dd${fromRel.has(k) ? ' class="from-rel" title="From this article’s relationships. Type a value in the editor to show something else."' : ''}>${renderInline(v, wid)}</dd>`).join('')}`).join('')}
+          ${sections.map((sec) => `${sections.length > 1 ? `<div class="ib-sec">${esc(sec.name)}</div>` : ''}${sec.entries.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${fromRel.has(k) ? 'from-rel' : ''}${differs.has(k) ? ' ver-diff' : ''}"${fromRel.has(k) ? ' title="From this article’s relationships. Type a value in the editor to show something else."' : differs.has(k) ? ` title="Differs from ${esc(vers.find((v) => v.main)?.name || 'the main version')}"` : ''}>${renderInline(v, wid)}</dd>`).join('')}`).join('')}
           ${crumbs.length ? `<dt>Part of</dt><dd><a href="#/w/${wid}/a/${crumbs.at(-1).id}">${esc(crumbs.at(-1).title)}</a></dd>` : ''}
           ${onMaps.length ? `<dt>Maps</dt><dd>${onMaps.map((m) => `<a href="#/w/${wid}/m/${m.id}?pin=${a.id}">${esc(m.name)}</a>`).join(', ')}</dd>` : ''}
         </dl>` : ''}
         ${(a.tags || []).length ? `<div class="tags">${a.tags.map((tg) => `<a class="tag" href="#/w/${wid}/tag/${encodeURIComponent(tg)}">#${esc(tg)}</a>`).join('')}</div>` : ''}
+        ${differs.size ? `<p class="ver-legend"><span class="ver-dot"></span> differs from ${esc(vers.find((v) => v.main)?.name || 'the main version')}</p>` : ''}
         <div class="stamp">Revised ${timeAgo(a.updatedAt)}</div>
       </div></aside>
     </div>

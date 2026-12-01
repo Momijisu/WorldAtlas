@@ -7,7 +7,7 @@ import { calendarOf, formatDate } from '../calendar.js';
 import { REL_TYPES, REL_GROUPS, relTarget, relationsOf, fieldsWithRelations, relKey } from '../relations.js';
 import { resolvePrompt, recordAnswer } from '../prompts.js';
 import { guidanceFor, guidanceEnabled, headingsIn } from '../guidance.js';
-import { $, $$, esc, uid, toast, confirmDialog, prepareImage } from '../util.js';
+import { $, $$, esc, uid, toast, modal, confirmDialog, prepareImage } from '../util.js';
 import { wireFocus, BANNER_POS, applyZoom, zoomOf } from '../focus.js';
 import { dropzoneEmpty, wireDropzone } from '../dropzone.js';
 import { scriptsFor, familyFor, HANDS } from '../scripts.js';
@@ -17,7 +17,7 @@ import { view, state, setTitle, hydrateImages, icon, typeIcon, pageHead, worldCr
 import { tableCommand } from '../tables.js';
 import { statblockCommand } from '../statblocks.js';
 
-export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
+export function viewEditor(wid, a, isNew, { prompt: promptKey, version: startVersion } = {}) {
   const prompt = promptKey ? resolvePrompt(wid, promptKey) : null;
   const w = store.world(wid);
   const cal = calendarOf(w);
@@ -25,6 +25,19 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
   a.fields ||= {};
   a.tags ||= [];
   a.relations ||= [];
+  // Versions (see the Versions section below): the list, and each one's content while editing.
+  const vlist = (a.versions?.length > 1 ? a.versions : []).map((v) => ({ ...v }));
+  const drafts = new Map();
+  const mainV = () => vlist.find((v) => v.main) || vlist[0];
+  const picOf = (o, k) => ({ id: o[k] ?? null, pos: o[k + 'Pos'] ?? null, zoom: o[k + 'Zoom'] ?? null });
+  const samePic = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  for (const v of vlist) {
+    drafts.set(v.id, v.main
+      ? { summary: a.summary || '', body: a.body || '', fields: { ...a.fields }, pics: { image: picOf(a, 'image'), banner: picOf(a, 'banner') } }
+      : { summary: v.summary || '', body: v.body ?? '', fields: { ...(v.fields || {}) }, pics: { image: Object.hasOwn(v, 'image') ? picOf(v, 'image') : undefined, banner: Object.hasOwn(v, 'banner') ? picOf(v, 'banner') : undefined } });
+  }
+  if (vlist.length && !vlist.some((v) => v.main)) vlist[0].main = true;
+  let curV = vlist.length ? mainV().id : null;
   // What this edit is based on, to spot changes synced in while editing.
   const baseAt = a.updatedAt;
   const baseContent = JSON.stringify(store.contentOf(a));
@@ -65,6 +78,7 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
           <label>Part of${pickerHTML({ name: 'parentId', value: a.parentId || '', placeholder: 'None · type to find one', label: 'Part of' })}</label>
         </div>
         <p class="tpl-hint" id="tplHint"></p>
+        <div class="ver-edit" id="verBar"></div>
         <label>Summary<textarea name="summary" rows="2" class="ac-target">${esc(a.summary)}</textarea></label>
         ${guidanceEnabled() ? '<details class="guide" id="guide"><summary></summary><div class="guide-outline"></div><ol class="guide-list"></ol></details>' : ''}
         <div class="field-label">Content <small>type <code>[[</code> to link</small></div>
@@ -268,12 +282,16 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
   // Infobox fields, grouped by the template's sections; extra fields go under "Other".
   const fieldsEl = $('#fields');
   const fromRelHint = (txt) => esc('From relationships: ' + txt.replace(/\[\[|\]\]/g, ''));
-  const customRow = (k = '', v = '', auto = '') => `<div class="kv"><input class="k" placeholder="Field" value="${esc(k)}"><input class="v" placeholder="${auto ? fromRelHint(auto) : 'Value, or [[Article]]'}" value="${esc(v)}"><button type="button" class="icon-btn" title="Remove" data-rm>${icon('x')}</button></div>`;
+  const sameHint = (same, k) => esc(`Same as ${same.name}: ${String(same.fields[k]).replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, t, l) => l || t)}`);
+  const customRow = (k = '', v = '', auto = '', same = '') => `<div class="kv"><input class="k" placeholder="Field" value="${esc(k)}"><input class="v" placeholder="${same || (auto ? fromRelHint(auto) : 'Value, or [[Article]]')}" value="${esc(v)}"><button type="button" class="icon-btn" title="Remove" data-rm>${icon('x')}</button></div>`;
   const readFields = () => $$('.kv', fieldsEl).map((row) => [row.querySelector('.k').value.trim(), row.querySelector('.v').value]).filter(([k]) => k);
   // Empty fields that a saved relationship fills (an organization's Leader) say so.
   const savedRels = a.id && store.article(a.id) ? relationsOf(store.article(a.id), { named: true }) : [];
-  function drawFields(values, type) {
+  // same: on a version other than the main one, { name, fields } of the main
+  // version: empty fields show its value, which is what they'll show.
+  function drawFields(values, type, same = sameNow()) {
     const t = TYPES[type] || TYPES.article;
+    if (same) for (const k of Object.keys(same.fields)) if (!t.fields.includes(k) && !values.some(([x]) => x === k)) values = [...values, [k, '']];
     const map = new Map(values);
     const auto = fieldsWithRelations([...t.fields, ...values.map(([k]) => k)], {}, savedRels, t.fill).fields;
     const inTemplate = new Set(t.fields);
@@ -281,12 +299,12 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
     for (const sec of t.sections) {
       html += `<div class="kv-sec">${esc(sec.name)}</div>`;
       for (const k of sec.fields) {
-        html += `<div class="kv tpl"><input class="k" type="hidden" value="${esc(k)}"><label class="k-lab" for="fv-${esc(k)}">${esc(k)}</label><input class="v" id="fv-${esc(k)}" value="${esc(map.get(k) ?? '')}"${auto[k] ? ` placeholder="${fromRelHint(auto[k])}"` : ''}></div>`;
+        html += `<div class="kv tpl"><input class="k" type="hidden" value="${esc(k)}"><label class="k-lab" for="fv-${esc(k)}">${esc(k)}</label><input class="v" id="fv-${esc(k)}" value="${esc(map.get(k) ?? '')}"${same && String(same.fields[k] ?? '').trim() ? ` placeholder="${sameHint(same, k)}"` : auto[k] ? ` placeholder="${fromRelHint(auto[k])}"` : ''}></div>`;
       }
     }
     const extra = values.filter(([k]) => !inTemplate.has(k));
     html += `<div class="kv-sec" id="otherSec" ${extra.length || !t.sections.length ? '' : 'hidden'}>${t.sections.length ? 'Other' : 'Fields'}</div>`;
-    html += extra.map(([k, v]) => customRow(k, v, auto[k])).join('');
+    html += extra.map(([k, v]) => customRow(k, v, auto[k], same && String(same.fields[k] ?? '').trim() ? sameHint(same, k) : '')).join('');
     fieldsEl.innerHTML = html;
     // Values can link to articles: typing [[ suggests titles, as in the text.
     $$('.kv .v', fieldsEl).forEach((input) => attachAutocomplete(input, wid));
@@ -448,6 +466,179 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
   $('#portraitFromBanner').onclick = () => setPic('image', a.banner);
   syncShare();
 
+  // ---- Versions: the article before and after an event, say (js/versions.js).
+  // Each version's summary, text, infobox and pictures are kept here while
+  // editing (drafts), and written back to the article on Save. The main version's
+  // content stays in the article's own keys; the others keep what differs.
+  let loadedPics = {};
+  function sameNow() {
+    if (!vlist.length || curV === mainV().id) return null;
+    return { name: mainV().name || 'the main version', fields: drafts.get(mainV().id).fields };
+  }
+  // What's on screen, into the current version's draft.
+  const stash = () => {
+    if (!curV) return;
+    const d = drafts.get(curV), isMain = curV === mainV().id;
+    d.summary = f.summary.value;
+    d.body = f.body.value;
+    d.fields = Object.fromEntries(readFields().filter(([, v]) => isMain || String(v).trim()));
+    for (const k of ['image', 'banner']) {
+      const now = picOf(a, k);
+      if (isMain || d.pics[k] !== undefined || !samePic(now, loadedPics[k])) d.pics[k] = now;
+    }
+  };
+  const showPic = async (key, pic) => {
+    const p = pics[key];
+    a[key] = pic.id; a[key + 'Pos'] = pic.pos; a[key + 'Zoom'] = pic.zoom;
+    if (pic.id) p.thumb.src = await store.imageURL(pic.id);
+    p.thumb.hidden = $(p.hint).hidden = $(p.rm).hidden = !pic.id;
+    const range = $(p.zoom).querySelector('input');
+    $(p.zoom).hidden = !pic.id;
+    range.value = Math.round(zoomOf(pic.zoom) * 100);
+    range.nextElementSibling.textContent = range.value + '%';
+    applyZoom(p.thumb, pic.pos || (key === 'banner' ? BANNER_POS : undefined), pic.zoom);
+    p.focus.refresh();
+    syncShare();
+  };
+  // A version's draft, onto the screen.
+  const loadVersion = async (id) => {
+    const keep = dirty;
+    curV = id;
+    const d = drafts.get(id), M = drafts.get(mainV().id), isMain = id === mainV().id;
+    f.summary.value = d.summary;
+    f.summary.placeholder = !isMain && M.summary ? `Same as ${mainV().name || 'the main version'}: ${M.summary}` : '';
+    f.body.value = d.body;
+    if (mode === 'live' && live) live.setValue(d.body, 0, 0);
+    if (mode === 'preview') pv.innerHTML = render(d.body, wid);
+    drawFields(Object.entries(d.fields), f.type.value);
+    for (const k of ['image', 'banner']) {
+      loadedPics[k] = isMain ? d.pics[k] : d.pics[k] ?? M.pics[k];
+      await showPic(k, loadedPics[k]);
+    }
+    drawVerBar();
+    drawGuide();
+    dirty = keep;
+  };
+  const verBar = $('#verBar');
+  function drawVerBar() {
+    if (!vlist.length) {
+      verBar.innerHTML = `<button type="button" class="btn small quiet ver-add-first" data-ver-add>${icon('stack')} Add a version <small>for before and after an event</small></button>`;
+      return;
+    }
+    verBar.innerHTML = `<div class="ver-tabs" role="tablist">${vlist.map((v) => `<button type="button" role="tab" aria-selected="${v.id === curV}" class="vt${v.id === curV ? ' on' : ''}" data-ver="${v.id}">
+        ${esc(v.name || 'Untitled')}${v.main ? '<span class="ver-main" title="Opens first">Main</span>' : ''}${v.when ? `<small>${esc(v.when)}</small>` : ''}</button>`).join('')}
+      <button type="button" class="btn small quiet" data-ver-add>${icon('plus')} Version</button>
+      <span class="spacer"></span><button type="button" class="btn small quiet" data-ver-set title="Rename, reorder, make main or delete this version">${icon('sliders')} This version</button></div>`;
+  }
+  // Content for a new version: a copy of the one showing, or blank.
+  const startFrom = (copy) => {
+    const d = drafts.get(curV);
+    if (!copy) return { summary: '', body: '', fields: {}, pics: {} };
+    if (curV === mainV().id) return { summary: '', body: d.body, fields: {}, pics: {} };
+    return structuredClone(d);
+  };
+  const versionDialog = (first) => modal(first ? 'Add a version' : 'New version', `<form class="form" id="verF">
+      ${first ? `<p class="muted small" style="margin-top:0">Give this article a second version (a character before and after an event, say). Each version has its own summary, text, infobox values and pictures; the title, relationships, tags and dates are shared.</p>
+      <div class="row"><label>This version is called<input name="mainName" placeholder="e.g. Queen" required></label><label>When <small>optional</small><input name="mainWhen" placeholder="e.g. From 1028"></label></div>` : ''}
+      <div class="row"><label>${first ? 'The new version' : 'Name'}<input name="name" placeholder="e.g. Princess" required></label><label>When <small>optional</small><input name="when" placeholder="e.g. 1009 – 1028"></label></div>
+      <label class="check"><input type="checkbox" name="copy" checked> Start from a copy of ${first ? 'this version' : `“${esc(vlist.find((v) => v.id === curV)?.name || '')}”`}</label>
+      <div class="actions"><button type="button" class="btn quiet" data-cancel>Cancel</button><button class="btn primary">${icon('plus')} Add version</button></div></form>`, {
+    onMount: (m, close) => {
+      $('[data-cancel]', m).onclick = () => close(null);
+      $('#verF', m).onsubmit = (e) => {
+        e.preventDefault();
+        const g = e.target;
+        close({ mainName: g.mainName?.value.trim(), mainWhen: g.mainWhen?.value.trim(), name: g.name.value.trim(), when: g.when.value.trim(), copy: g.copy.checked });
+      };
+    },
+  });
+  verBar.addEventListener('click', async (e) => {
+    const tab = e.target.closest('[data-ver]');
+    if (tab && tab.dataset.ver !== curV) { stash(); await loadVersion(tab.dataset.ver); return; }
+    if (e.target.closest('[data-ver-add]')) {
+      const first = !vlist.length;
+      const r = await versionDialog(first);
+      if (!r) return;
+      if (first) {
+        const mid = uid();
+        vlist.push({ id: mid, name: r.mainName, when: r.mainWhen || '', main: true });
+        curV = mid;
+        drafts.set(mid, { summary: '', body: '', fields: {}, pics: {} });
+        stash();
+      } else stash();
+      const nid = uid();
+      drafts.set(nid, startFrom(r.copy));
+      vlist.splice(vlist.findIndex((v) => v.id === curV) + 1, 0, { id: nid, name: r.name, when: r.when || '' });
+      await loadVersion(nid);
+      dirty = true;
+      return;
+    }
+    if (e.target.closest('[data-ver-set]')) settingsDialog();
+  });
+  // Make another version the main one: its content moves into the article's
+  // own keys, and every other version is re-based on it.
+  const promote = (newId) => {
+    const oldM = mainV(), O = drafts.get(oldM.id), N = drafts.get(newId);
+    const full = { summary: N.summary || O.summary, body: N.body, fields: { ...O.fields, ...N.fields }, pics: { image: N.pics.image ?? O.pics.image, banner: N.pics.banner ?? O.pics.banner } };
+    const rebase = (D) => ({
+      summary: (D.summary || O.summary) === full.summary ? '' : D.summary || O.summary,
+      body: D.body,
+      fields: Object.fromEntries(Object.entries({ ...O.fields, ...D.fields }).filter(([k, v]) => String(v ?? '').trim() && v !== full.fields[k])),
+      pics: Object.fromEntries(['image', 'banner'].map((k) => { const p = D.pics[k] ?? O.pics[k]; return [k, samePic(p, full.pics[k]) ? undefined : p]; })),
+    });
+    for (const v of vlist) if (v.id !== oldM.id && v.id !== newId) drafts.set(v.id, rebase(drafts.get(v.id)));
+    drafts.set(oldM.id, rebase({ ...O, pics: { ...O.pics } }));
+    drafts.set(newId, full);
+    oldM.main = false;
+    vlist.find((v) => v.id === newId).main = true;
+  };
+  const settingsDialog = () => {
+    const v = vlist.find((x) => x.id === curV);
+    const i = vlist.indexOf(v);
+    modal(`Version: ${v.name || 'Untitled'}`, `<form class="form" id="verS">
+        <div class="row"><label>Name<input name="name" value="${esc(v.name || '')}" required></label><label>When <small>optional</small><input name="when" value="${esc(v.when || '')}"></label></div>
+        <label class="check"><input type="checkbox" name="main" ${v.main ? 'checked disabled' : ''}> Main version <small>opens first; links, previews and search use it</small></label>
+        <div class="actions"><button type="button" class="btn danger" data-del>${icon('trash')} Delete version</button>
+          <button type="button" class="btn quiet" data-move="-1" ${i ? '' : 'disabled'}>${icon('caret-left')} Earlier</button>
+          <button type="button" class="btn quiet" data-move="1" ${i < vlist.length - 1 ? '' : 'disabled'}>Later ${icon('caret-right')}</button>
+          <span class="spacer"></span><button class="btn primary">Done</button></div></form>`, {
+      onMount: (m, close) => {
+        const g = $('#verS', m);
+        $$('[data-move]', m).forEach((b) => b.onclick = () => {
+          const j = i + +b.dataset.move;
+          vlist.splice(i, 1);
+          vlist.splice(j, 0, v);
+          dirty = true; close(); drawVerBar();
+        });
+        $('[data-del]', m).onclick = async () => {
+          if (!(await confirmDialog(`Delete the “${v.name}” version? Its text and infobox values go with it (until you save, Cancel brings them back).`, 'Delete version'))) return;
+          stash();
+          if (v.main) promote(vlist.find((x) => x !== v).id);
+          vlist.splice(vlist.indexOf(v), 1);
+          drafts.delete(v.id);
+          dirty = true;
+          close();
+          if (vlist.length < 2) {
+            // One left: it's simply the article again.
+            const last = vlist[0];
+            curV = last.id;
+            await loadVersion(last.id);
+            vlist.length = 0; drafts.clear(); curV = null;
+            drawVerBar(); drawFields(readFields(), f.type.value);
+          } else await loadVersion(mainV().id);
+        };
+        g.onsubmit = async (e) => {
+          e.preventDefault();
+          v.name = g.name.value.trim(); v.when = g.when.value.trim();
+          dirty = true;
+          close();
+          if (g.main.checked && !v.main) { stash(); promote(v.id); await loadVersion(v.id); } else drawVerBar();
+        };
+      },
+    });
+  };
+  drawVerBar();
+
   // Markdown helpers
   const body = f.body;
   $$('[data-md]').forEach((b) => { b.onclick = () => mdCommand(body, b.dataset.md); });
@@ -532,6 +723,7 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
   try { saved = localStorage.getItem('wa.editMode') || 'live'; } catch { /* default */ }
   setMode(saved === 'markdown' ? 'markdown' : 'live');
   $$('.ac-target', f).forEach((ta) => attachAutocomplete(ta, wid));
+  if (startVersion && vlist.some((v) => v.id === startVersion && !v.main)) loadVersion(startVersion);
 
   $('#del')?.addEventListener('click', async () => {
     if (!(await confirmDialog(`Delete “${a.title}”? You can restore it from Recently deleted.`))) return;
@@ -553,8 +745,12 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
       const other = store.byName(wid, al);
       if (other && other.id !== a.id) return toast(`“${al}” already leads to ${other.title}`);
     }
+    // With versions, the main one's content goes in the article's own keys.
+    if (vlist.length) stash();
+    const M = vlist.length ? drafts.get(mainV().id) : null;
     const fields = {};
-    for (const [k, v] of readFields()) fields[k] = v;
+    if (M) Object.assign(fields, M.fields);
+    else for (const [k, v] of readFields()) fields[k] = v;
     const seen = new Set();
     const relations = [];
     const onSource = new Map(); // incoming relationship id → note, for those left where they are
@@ -576,9 +772,24 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
     if (reordered || a.relOrder?.length) a.relOrder = order;
     const s = readDate('start');
     const en = s ? readDate('end') : null;
+    if (M) {
+      for (const k of ['image', 'banner']) { a[k] = M.pics[k].id; a[k + 'Pos'] = M.pics[k].pos; a[k + 'Zoom'] = M.pics[k].zoom; }
+      a.versions = vlist.map((v) => {
+        if (v.main) return { id: v.id, name: v.name, when: v.when, main: true };
+        const d = drafts.get(v.id);
+        const out = { id: v.id, name: v.name, when: v.when, body: d.body };
+        if (d.summary && d.summary !== M.summary) out.summary = d.summary;
+        const own = Object.entries(d.fields).filter(([k, x]) => String(x ?? '').trim() && x !== M.fields[k]);
+        if (own.length) out.fields = Object.fromEntries(own);
+        for (const k of ['image', 'banner']) {
+          if (d.pics[k] !== undefined && !samePic(d.pics[k], M.pics[k])) { out[k] = d.pics[k].id; out[k + 'Pos'] = d.pics[k].pos; out[k + 'Zoom'] = d.pics[k].zoom; }
+        }
+        return out;
+      });
+    } else delete a.versions;
     Object.assign(a, {
       title, aliases, type: f.type.value, parentId: f.parentId.value || null,
-      summary: f.summary.value, body: f.body.value, gmNotes: f.gmNotes.value,
+      summary: M ? M.summary : f.summary.value, body: M ? M.body : f.body.value, gmNotes: f.gmNotes.value,
       tags: [...new Set(f.tags.value.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean))],
       fields, relations,
       start: s?.y ?? null, startM: s?.m ?? null, startD: s?.d ?? null,
@@ -616,7 +827,7 @@ export function viewEditor(wid, a, isNew, { prompt: promptKey } = {}) {
     dirty = false;
     state.guard = null;
     toast('Saved');
-    location.hash = `#/w/${wid}/a/${a.id}`;
+    location.hash = `#/w/${wid}/a/${a.id}${vlist.length && curV !== mainV().id ? `?v=${encodeURIComponent(curV)}` : ''}`;
   };
 }
 

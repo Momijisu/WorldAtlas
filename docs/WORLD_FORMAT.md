@@ -130,6 +130,7 @@ An era runs from its `start` year until the next era begins; its `abbr` follows 
 | `dateLabel` | Text shown instead of the date (*"The Long Winter"*). |
 | `relations` | Relationships stored on this article: see [Relationships](#relationships). |
 | `relOrder` | The order the user put its relationships in (keys of the form `"<type>:<article id>"`); ignorable. |
+| `versions` | Optional: the article in more than one state (a character before and after an event), shown as tabs. See [Versions](#versions). |
 | `conflict` | Present while the user has two versions to choose between (from editing on two devices); the article's own keys are the current version. |
 
 Built-in `type`s: `character`, `species`, `culture`, `profession`, `title`, `location`, `settlement`, `building`, `organization`, `religion`, `event`, `conflict`, `plot`, `myth`, `spell`, `law`, `condition`, `technology`, `item`, `vehicle`, `material`, `tradition`, `language`, `lore`, `article`. Settlements and buildings are kinds of location, and conflicts a kind of event (the app lists them together).
@@ -146,6 +147,21 @@ Standard Markdown (as [marked](https://marked.js.org) reads it: headings, lists,
 | `:::cursive` … `:::` | A handwritten passage (`cursive`, `print`, or one of the world's own fonts by name). `{{Font name\|text}}` does the same inline. |
 | Markdown tables | Readers can sort, search and roll on them, and roll the dice in them: see [Tables](TABLES.md). |
 | ` ```statblock ` fences | A creature's or character's statistics: see [Statblocks](STATBLOCKS.md). |
+
+### Versions
+
+An article with `versions` (always two or more) has one tab per entry, in order:
+
+```json
+"versions": [
+  { "id": "…", "name": "Princess", "when": "1009 – 1028", "summary": "…", "body": "…", "fields": { "Age": "18" } },
+  { "id": "…", "name": "Queen", "when": "From 1028", "main": true }
+]
+```
+
+- The **main** version (`main: true`) opens first. Its content is the article's own `summary`, `body`, `fields`, `image` and `banner`, so a reader that ignores versions still shows the article properly.
+- Every other version has its own `body`, and only what differs otherwise: `summary` (missing: the main version's), `fields` (only the values that differ; the rest are the main version's), and `image`/`banner` with their framing keys (missing: the main version's; `null`: no picture).
+- Everything else (title, aliases, template, relationships, tags, dates, map pins) is shared by all versions.
 
 ### Relationships
 
