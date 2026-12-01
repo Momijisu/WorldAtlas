@@ -14,19 +14,23 @@ The simpler [import format](IMPORT_FORMAT.md) is for writing *into* WorldAtlas (
 
 ## Versions and compatibility
 
-- `manifest.json` → `version` is the file format's version: currently **1**. It goes up only for a change that would break a reader written for the previous one (removing or renaming something, or changing what a value means). A reader should refuse, or warn about, a version it doesn't know.
+- `manifest.json` → `version` is the file format's version. It goes up only for a change that would break a reader written for the previous one (removing or renaming something, or changing what a value means). A reader should refuse a version it doesn't know.
+  - **2** (WorldAtlas 1.74 and later): articles in one file per template. Described below.
+  - **1** (before 1.74): everything in one `world.json`. See [Format 1](#format-1-before-174). WorldAtlas still opens these.
 - New keys are added without a version change. **Ignore keys you don't recognise**, and expect any optional key to be missing.
-- `manifest.json` → `appVersion` is the WorldAtlas version that wrote the file (e.g. `1.73.1`), useful for bug reports.
+- `manifest.json` → `appVersion` is the WorldAtlas version that wrote the file (e.g. `1.74.0`), useful for bug reports.
 
 ## The archive
 
 A standard zip archive. WorldAtlas writes entries uncompressed (*stored*) with UTF-8 names; other tools may write deflated entries, and WorldAtlas reads both. Any zip library will do.
 
 ```
-manifest.json      what this is, and the list of pictures
-world.json         the world, its articles and its maps
-history.json       earlier versions of its articles (optional to read)
-images/<id>        each picture or font, its raw bytes (no file extension)
+manifest.json                what this is, what's in it, and the list of pictures
+world/world.json             the world's own record: settings, calendar, templates
+world/maps.json              its maps
+world/articles/<type>.json   its articles, one file per template: character.json, location.json, c-1a2b3c4d.json, …
+world/history.json           earlier versions of its articles (optional to read)
+images/<id>                  each picture or font, its raw bytes (no file extension)
 ```
 
 ### manifest.json
@@ -35,33 +39,59 @@ images/<id>        each picture or font, its raw bytes (no file extension)
 {
   "app": "WorldAtlas",
   "kind": "world",
-  "version": 1,
-  "appVersion": "1.73.1",
+  "version": 2,
+  "appVersion": "1.74.0",
   "name": "Aerthal",
-  "exportedAt": "2026-11-26T10:28:48.757Z",
+  "exportedAt": "2026-12-01T10:28:48.757Z",
+  "contents": {
+    "world": "world/world.json",
+    "maps": "world/maps.json",
+    "history": "world/history.json",
+    "articles": ["world/articles/character.json", "world/articles/location.json", "…"]
+  },
+  "counts": { "articles": 32, "maps": 1, "images": 4 },
   "images": [
     { "id": "b717ec88-…", "type": "image/jpeg", "file": "images/b717ec88-…" }
   ]
 }
 ```
 
-Check `app === "WorldAtlas"` and `kind === "world"` before reading on. `images` lists every file under `images/`, with its media type (`image/jpeg`, `image/png`, `image/webp`, `image/svg+xml`, or a font type for a world's fonts). Records refer to pictures by `id`.
+- Check `app === "WorldAtlas"` and `kind === "world"`, and the `version`, before reading on.
+- `contents` names the other files. `counts` says how many articles, maps and pictures the file holds: check them after reading, and treat a file that comes up short as damaged.
+- `images` lists every file under `images/`, with its media type (`image/jpeg`, `image/png`, `image/webp`, `image/svg+xml`, or a font type for a world's fonts). Records refer to pictures by `id`.
 
-### world.json
+### world/world.json
 
 ```json
-{ "app": "WorldAtlas", "version": 2, "worlds": [ { … } ], "articles": [ … ], "maps": [ … ] }
+{ "world": { "id": "…", "name": "Aerthal", … } }
 ```
 
-`worlds` holds exactly one world. `articles` and `maps` are that world's (each has `worldId` set to the world's `id`). Deleted articles and maps aren't included.
+The world's record: see [The world](#the-world).
 
-### history.json
+### world/maps.json and world/articles/*.json
+
+Each is a JSON **list** of records: `[ { "id": "…", "worldId": "…", … }, … ]`. Every record's `worldId` is the world's `id`. Deleted articles and maps aren't included.
+
+Articles are grouped by template (`type`) only to keep the files small: an article's file name is its `type`, lowercased, with anything but letters, digits and `-` turned into `-`. **Read every file listed in `contents.articles`, and don't rely on the file names.** Templates are added over time, and a world's own templates have IDs like `c-1a2b3c4d`.
+
+### world/history.json
 
 ```json
 { "history": [ { "id": "…", "articleId": "…", "worldId": "…", "savedAt": 1795688928388, "snapshot": { "title": "…", "body": "…", … } } ] }
 ```
 
 Earlier versions of articles, in no particular order (sort by `savedAt`). An importer can ignore it.
+
+### Format 1 (before 1.74)
+
+Older files have the same `manifest.json` (with `"version": 1`, no `contents` or `counts`) and `images/`, but everything else is in two files at the top:
+
+```
+world.json     { "app": "WorldAtlas", "version": 2, "worlds": [ world ], "articles": [ … ], "maps": [ … ] }
+history.json   { "history": [ … ] }
+```
+
+The records themselves are the same in both formats.
 
 ---
 
@@ -268,22 +298,31 @@ A sketch for a virtual tabletop such as Foundry VTT:
 | `parentId` | Folder nesting, if the tool has folders. |
 | Relationships | A list on each entry ("Child of King Aldric"), remembering the reverse ones stored on the other article. |
 
-Reading one in JavaScript, with [JSZip](https://stuk.github.io/jszip/):
+Reading one in JavaScript, with [JSZip](https://stuk.github.io/jszip/), either format:
 
 ```js
 const zip = await JSZip.loadAsync(fileBytes);
-const manifest = JSON.parse(await zip.file('manifest.json').async('string'));
+const json = async (name) => {
+  const f = zip.file(name);
+  if (!f) throw new Error(`Incomplete .world file: ${name} is missing`);
+  return JSON.parse(await f.async('string'));
+};
+const manifest = await json('manifest.json');
 if (manifest.app !== 'WorldAtlas' || manifest.kind !== 'world') throw new Error('Not a WorldAtlas world');
-if (manifest.version > 1) console.warn('Made by a newer WorldAtlas; some things may be missed');
-const { worlds: [world], articles, maps } = JSON.parse(await zip.file('world.json').async('string'));
+let world, articles, maps;
+if ((manifest.version || 1) === 1) {
+  ({ worlds: [world], articles, maps } = await json('world.json'));
+} else if (manifest.version === 2) {
+  const c = manifest.contents;
+  ({ world } = await json(c.world));
+  maps = await json(c.maps);
+  articles = (await Promise.all(c.articles.map(json))).flat();
+  if (manifest.counts && (articles.length !== manifest.counts.articles || maps.length !== manifest.counts.maps)) throw new Error('Incomplete .world file');
+} else {
+  throw new Error('Made by a newer WorldAtlas: update this importer');
+}
 const picture = async (id) => {
   const img = manifest.images.find((i) => i.id === id);
   return img && new Blob([await zip.file(img.file).async('uint8array')], { type: img.type });
 };
 ```
-
-## Planned changes
-
-Under consideration, not yet made (a new `version` will say when they are):
-
-- **Smaller files:** articles split into one file per template (`articles/character.json`, `articles/location.json`, …) instead of all in `world.json`, so other tools and syncing deal with smaller pieces. A reader written for version 1 would then need updating; the manifest's `version` will tell it.

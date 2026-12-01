@@ -1,17 +1,30 @@
 // .world files: one world in a single file (its articles, maps, version
 // history and every picture), to keep, send to someone or open on another
-// device. A .world file is a zip archive:
+// device. A .world file is a zip archive. Format 2 (written since 1.74):
 //
-//   manifest.json   { app: 'WorldAtlas', kind: 'world', version, name, exportedAt, images: [{ id, type, file }] }
-//   world.json      the world, its articles and maps (as in sync)
-//   history.json    its article versions
-//   images/<id>     its pictures and fonts
+//   manifest.json                { app: 'WorldAtlas', kind: 'world', version: 2, appVersion, name, exportedAt,
+//                                  contents: { world, maps, history, articles: [paths] },
+//                                  counts: { articles, maps, images }, images: [{ id, type, file }] }
+//   world/world.json             { world }: the world's own record
+//   world/maps.json              its maps (a list)
+//   world/articles/<type>.json   its articles, one file per template (each a list)
+//   world/history.json           { history }: its article versions
+//   images/<id>                  its pictures and fonts
+//
+// Format 1 (before 1.74) had everything but the pictures in one world.json at
+// the top: { worlds: [world], articles, maps }, plus history.json. Both are
+// read. Format 2 has no world.json at the top on purpose: an older WorldAtlas
+// then refuses the file outright ("missing world.json") instead of opening
+// part of it. Every list is a plain JSON array, so nothing in it looks like an
+// assistant's import file to the import-package reader either.
 //
 // Opening one adds the world, or, if this device already has it, merges it in
 // as restoring a backup does: newer work is kept, and an article changed in
-// both places goes to the merge manager.
+// both places goes to the merge manager. A file is checked whole before
+// anything is saved: a missing or damaged part, or counts that don't add up,
+// and nothing is imported. Exporting reads its own file back and checks it
+// matches the world before handing it over.
 import * as store from './store.js';
-import { RECORD_STORES } from './db.js';
 
 const enc = new TextEncoder();
 
@@ -84,11 +97,16 @@ export const isZip = async (blob) => { const b = new Uint8Array(await blob.slice
 
 const fileName = (name) => `${(String(name || 'World').replace(/[\\/:*?"<>|]+/g, '').trim() || 'World').slice(0, 80)}.world`;
 
+export const FORMAT = 2; // the newest .world format this version writes and reads
+
+const typeFile = (type) => `world/articles/${String(type || 'article').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'article'}.json`;
+
 export async function exportWorld(wid) {
   const w = store.world(wid);
   if (!w) throw new Error('No such world');
-  const mine = (r) => r.id === wid || r.worldId === wid;
-  const recs = Object.fromEntries(RECORD_STORES.map((s) => [s, [...store.data[s].values()].filter((r) => mine(r) && !r.deleted)]));
+  const mine = (r) => r.worldId === wid;
+  const articles = [...store.data.articles.values()].filter((r) => mine(r) && !r.deleted);
+  const maps = [...store.data.maps.values()].filter((r) => mine(r) && !r.deleted);
   const history = [...store.data.history.values()].filter((h) => h.worldId === wid);
   const files = [];
   const images = [];
@@ -98,40 +116,113 @@ export async function exportWorld(wid) {
     files.push({ name: `images/${id}`, data: new Uint8Array(await rec.blob.arrayBuffer()) });
     images.push({ id, type: rec.type || rec.blob.type || '', file: `images/${id}` });
   }
+  // Articles, one file per template (articles/character.json, …).
+  const groups = new Map();
+  for (const a of articles) {
+    const f = typeFile(a.type);
+    if (!groups.has(f)) groups.set(f, []);
+    groups.get(f).push(a);
+  }
   const json = (o) => enc.encode(JSON.stringify(o));
+  const contents = { world: 'world/world.json', maps: 'world/maps.json', history: 'world/history.json', articles: [...groups.keys()].sort() };
   files.unshift(
-    { name: 'manifest.json', data: json({ app: 'WorldAtlas', kind: 'world', version: 1, appVersion: self.WA_VERSION, name: w.name, exportedAt: new Date().toISOString(), images }) },
-    { name: 'world.json', data: json({ app: 'WorldAtlas', version: 2, ...recs }) },
-    { name: 'history.json', data: json({ history }) },
+    { name: 'manifest.json', data: json({ app: 'WorldAtlas', kind: 'world', version: FORMAT, appVersion: self.WA_VERSION, name: w.name, exportedAt: new Date().toISOString(),
+      contents, counts: { articles: articles.length, maps: maps.length, images: images.length }, images }) },
+    { name: contents.world, data: json({ world: w }) },
+    { name: contents.maps, data: json(maps) },
+    ...contents.articles.map((f) => ({ name: f, data: json(groups.get(f)) })),
+    { name: contents.history, data: json({ history }) },
   );
-  return { blob: zip(files), name: fileName(w.name) };
+  const blob = zip(files);
+  // Read it back: the file must hold exactly this world.
+  const back = await readWorld(blob);
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const byId = (list) => new Map(list.map((r) => [r.id, r]));
+  const ba = byId(back.articles), bm = byId(back.maps);
+  if (!same(back.world, w) || back.articles.length !== articles.length || back.maps.length !== maps.length
+    || articles.some((a) => !same(ba.get(a.id), a)) || maps.some((m) => !same(bm.get(m.id), m))
+    || back.history.length !== history.length || images.some((i) => !back.images.has(i.id))) {
+    throw new Error('the file didn’t match the world when read back, so it wasn’t saved. Please try again.');
+  }
+  return { blob, name: fileName(w.name) };
 }
 
-// Adds (or merges in) the world in a .world file. Returns { wid, name, added, clashes }.
-export async function importWorld(blob) {
+// A .world file, read and checked whole: { manifest, world, articles, maps,
+// history, images: Map(id → { type, data }), missingImages }. Throws (with a
+// message for the person opening it) if it isn't one, is newer than this
+// version can read, or is incomplete or damaged.
+export async function readWorld(blob) {
   const files = await unzip(blob);
-  const read = (n) => { const d = files.get(n); if (!d) throw new Error(`This .world file is missing ${n}.`); return JSON.parse(new TextDecoder().decode(d)); };
-  const manifest = read('manifest.json');
+  const parse = (n) => {
+    const d = files.get(n);
+    if (!d) throw new Error(`This .world file is incomplete: ${n} is missing.`);
+    try { return JSON.parse(new TextDecoder().decode(d)); } catch { throw new Error(`This .world file is damaged: ${n} can’t be read.`); }
+  };
+  const manifest = parse('manifest.json');
   if (manifest.app !== 'WorldAtlas' || manifest.kind !== 'world') throw new Error('Not a WorldAtlas .world file.');
-  const body = read('world.json');
-  const history = files.has('history.json') ? read('history.json').history || [] : [];
-  const world = body.worlds?.[0];
-  if (!world) throw new Error('This .world file has no world in it.');
-  // An example world, once exported and opened, is the user's own.
-  for (const w of body.worlds) delete w.demo;
-  const have = new Set(await store.imageIds());
+  const version = Number(manifest.version) || 1;
+  if (version > FORMAT) throw new Error('This .world file was made by a newer version of WorldAtlas. Update WorldAtlas (Settings → About this app), then open it again.');
+  let world, articles, maps, history;
+  if (version === 1) {
+    const body = parse('world.json');
+    world = body.worlds?.[0];
+    articles = body.articles || [];
+    maps = body.maps || [];
+    history = files.has('history.json') ? parse('history.json').history || [] : [];
+  } else {
+    const c = manifest.contents || {};
+    world = parse(c.world || 'world/world.json').world;
+    maps = parse(c.maps || 'world/maps.json');
+    // The listed article files, and any others in the folder (a file is only
+    // grouping; every article is read).
+    const names = [...new Set([...(c.articles || []), ...[...files.keys()].filter((n) => /^world\/articles\/[^/]+\.json$/.test(n))])];
+    articles = [];
+    for (const n of names) {
+      const list = parse(n);
+      if (!Array.isArray(list)) throw new Error(`This .world file is damaged: ${n} isn’t a list of articles.`);
+      articles.push(...list);
+    }
+    history = files.has(c.history || 'world/history.json') ? parse(c.history || 'world/history.json').history || [] : [];
+    if (!Array.isArray(maps)) throw new Error('This .world file is damaged: its maps can’t be read.');
+  }
+  if (!world?.id) throw new Error('This .world file has no world in it.');
+  const ok = (r) => r && typeof r === 'object' && typeof r.id === 'string' && r.worldId === world.id;
+  if (!articles.every(ok) || !maps.every(ok)) throw new Error('This .world file is damaged: some of its articles or maps don’t belong to its world.');
+  // The same article in two files: the newer copy.
+  const newest = (list) => [...list.reduce((m, r) => (!m.has(r.id) || (r.updatedAt || 0) > (m.get(r.id).updatedAt || 0) ? m.set(r.id, r) : m), new Map()).values()];
+  articles = newest(articles);
+  maps = newest(maps);
+  const counts = manifest.counts;
+  if (counts && (counts.articles !== articles.length || counts.maps !== maps.length)) {
+    throw new Error(`This .world file is incomplete: it should hold ${counts.articles} articles and ${counts.maps} maps, but holds ${articles.length} and ${maps.length}.`);
+  }
+  const images = new Map();
+  let missingImages = 0;
   for (const img of manifest.images || []) {
     const data = files.get(img.file || `images/${img.id}`);
-    if (data && !have.has(img.id)) await store.putImage({ id: img.id, type: img.type, blob: new Blob([data], { type: img.type }), uploaded: false });
+    if (data) images.set(img.id, { type: img.type, data }); else missingImages++;
+  }
+  return { manifest, world, articles, maps, history: Array.isArray(history) ? history : [], images, missingImages };
+}
+
+// Adds (or merges in) the world in a .world file. Returns { wid, name, added, clashes, missingImages }.
+export async function importWorld(blob) {
+  // Everything is read and checked before anything is saved.
+  const { world, articles, maps, history, images, missingImages } = await readWorld(blob);
+  // An example world, once exported and opened, is the user's own.
+  delete world.demo;
+  const have = new Set(await store.imageIds());
+  for (const [id, img] of images) {
+    if (!have.has(id)) await store.putImage({ id, type: img.type, blob: new Blob([img.data], { type: img.type }), uploaded: false });
   }
   const existed = !!store.world(world.id);
   const flagged = () => [...store.data.articles.values()].filter((a) => a.conflict && !a.deleted).length;
   const before = flagged();
   const wasDemo = store.isDemo(world.id);
   if (wasDemo) await store.keepDemo(world.id);
-  await store.mergeRecords(body, { history });
+  await store.mergeRecords({ worlds: [world], articles, maps }, { history });
   await store.mergeHistory(history);
   await store.saveMeta({ localRev: store.meta.localRev + 1 });
   store.notify({ local: true, store: 'worlds' });
-  return { wid: world.id, name: world.name, added: !existed, clashes: flagged() - before };
+  return { wid: world.id, name: world.name, added: !existed, clashes: flagged() - before, missingImages };
 }

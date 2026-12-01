@@ -325,7 +325,7 @@ export async function openWorldFile(file) {
     }
     if (![...files.keys()].some((n) => n === 'manifest.json')) throw new Error(`it holds no import.json (an import) or manifest.json (an exported world). It has: ${[...files.keys()].slice(0, 6).join(', ')}${files.size > 6 ? '…' : ''}`);
     const r = await importWorld(file);
-    toast(`${r.added ? 'Added' : 'Merged in'} “${r.name}”${r.clashes ? `. ${r.clashes} article${r.clashes === 1 ? ' was' : 's were'} changed in both places: see “Conflicts to resolve” in the sidebar` : ''}.`, r.clashes ? 8000 : 4000);
+    toast(`${r.added ? 'Added' : 'Merged in'} “${r.name}”${r.clashes ? `. ${r.clashes} article${r.clashes === 1 ? ' was' : 's were'} changed in both places: see “Conflicts to resolve” in the sidebar` : ''}${r.missingImages ? `. ${r.missingImages} picture${r.missingImages === 1 ? ' was' : 's were'} missing from the file` : ''}.`, r.clashes || r.missingImages ? 8000 : 4000);
     location.hash = `#/w/${r.wid}`;
   } catch (e) { toast('Couldn’t open that file: ' + e.message, 6000); }
 }

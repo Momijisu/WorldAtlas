@@ -2,6 +2,7 @@
 
 ## 1.74.0
 
+- **Tidier .world files:** a world's articles are now stored in one file per template inside the `.world` file (characters in one, locations in another, and so on), not all in one big file. Other tools can read them more easily ([format guide](https://github.com/Momijisu/WorldAtlas/blob/main/docs/WORLD_FORMAT.md)). Older .world files still open as before. Each export now checks the file it made before saving it, and a file that's incomplete or damaged is refused whole, never half-opened. **Older versions of WorldAtlas can't open the new files**, so update every device before sharing one.
 - **Article versions:** show one article in more than one state, like a character before and after an event, as tabs. In the editor, **Add a version** above the summary. Each version has its own summary, text, infobox values and pictures; infobox values you don't change come from the main version (the editor shows them greyed out, "Same as Queen: Human"). The title, relationships, tags, dates and map pins are shared, so links, family trees and maps still point at one article. On the article, the tabs sit under the title, values that differ from the main version are marked with a dot, and the main version opens first: **This version** in the editor renames, reorders, makes another version main, or deletes one.
 
 ## 1.73.1 · 25 November 2026
