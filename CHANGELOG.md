@@ -1,6 +1,6 @@
 # What's new
 
-## 1.74.0
+## 1.74.0 · 1 December 2026
 
 - **Tidier .world files:** a world's articles are now stored in one file per template inside the `.world` file (characters in one, locations in another, and so on), not all in one big file. Other tools can read them more easily ([format guide](https://github.com/Momijisu/WorldAtlas/blob/main/docs/WORLD_FORMAT.md)). Older .world files still open as before. Each export now checks the file it made before saving it, and a file that's incomplete or damaged is refused whole, never half-opened. **Older versions of WorldAtlas can't open the new files**, so update every device before sharing one.
 - **Ready for smaller sync files:** this version can read a new, split layout for synced worlds (one file per template, so an edit uploads less). It still saves in the current layout, so every device keeps reading what the others write; the new layout will be switched on in a later update.
