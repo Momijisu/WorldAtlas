@@ -1,6 +1,5 @@
-/* 5e book: two columns on parchment, after the layout and colours of The
-   Homebrewery's 5e PHB theme (MIT, https://github.com/naturalcrit/homebrewery),
-   with the app's own fonts, parchment and borders. On top of base.css. */
+/* Fantasy book: two columns on parchment, red small-caps headings, note boxes
+   and statblocks in the style of a tabletop game book. On top of base.css. */
 @page { margin: 1.4cm 1.9cm 1.7cm; }
 @page :right {
   @bottom-left { content: string(world); font: 500 7pt "Alegreya Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #C9AD6A; }
