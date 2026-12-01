@@ -9,6 +9,18 @@
 //   deleted.json                      records of deleted worlds (their folders are removed)
 //   Legacy/                           (OneDrive) the old single atlas.json layout, moved aside
 //
+// Formats. Every file this writes says `format: 1` (the layout above) and
+// `reads: 2`, the newest layout this version can read. Layout 2, written from a
+// later version, moves articles out of world.json into
+//   Worlds/<world name>/articles/<template>.json   { format: 2, articles: [...] }
+// listed in world.json as `articleFiles: { "<file>": <stamp> }` (the stamp
+// changes when the file does, so world.json changes too, and nothing extra has
+// to be checked). This version already reads that. A file in a newer layout
+// than this version reads isn't merged or written over: that world (or the
+// list of deleted worlds) stops syncing on this device, and the person is asked
+// to update (see NewerData). Versions before 1.74 don't check, which is why
+// layout 2 is only written once devices have moved on.
+//
 // Records merge one by one: the newer `updatedAt` wins, so edits to different
 // articles on phone and PC never clobber each other. Writes check the file's
 // version first (OneDrive's eTag, or a folder file's time and size), so a
@@ -19,6 +31,22 @@ import * as store from './store.js';
 import * as folder from './syncfolder.js';
 import { RECORD_STORES } from './db.js';
 import { REMOTE_FILE } from './config.js';
+
+export const SYNC_FORMAT = 1; // the layout this version writes
+export const SYNC_READS = 2;  // the newest layout it can read
+
+// Synced data saved by a newer version than this one can read.
+export class NewerData extends Error {
+  constructor(what, format) { super(`${what} was synced by a newer version of WorldAtlas.`); this.format = format; }
+}
+const formatOf = (json) => Math.max(1, Math.floor(+json?.format) || 1);
+const checkFormat = (json, what) => { if (formatOf(json) > SYNC_READS) throw new NewerData(what, formatOf(json)); };
+// Worlds (by id, or 'deleted' for the list of deleted worlds) this device has
+// stopped syncing because their data is newer than it can read.
+const paused = new Map();
+export const pausedByNewer = () => [...paused.entries()].map(([id, { format, name }]) => ({ id, format, name: id === 'deleted' ? 'The list of deleted worlds' : store.world(id)?.name || name || 'A world' }));
+const newerListeners = new Set();
+export const onNewerData = (fn) => newerListeners.add(fn);
 
 let status = { state: 'off', message: '' };
 const listeners = new Set();
@@ -97,30 +125,42 @@ async function run() {
     const rev = store.meta.localRev;
     const dirty = store.isDirty();
     const legacy = p.legacy ? await mergeLegacy() : false;
-    const spec = deletedSpec();
-    if (p.conflictCopies) await mergeCopies('', /^deleted.+\.json$/i, (json) => store.mergeRecords(json, { scope: spec.scope }));
-    await withRetries('deleted.json', () => syncFile(spec, dirty && store.hasUnsynced(spec.scope)));
-    const folders = await p.list('Worlds', true);
+    const before = new Set(paused.keys());
+    paused.clear();
     // A problem with one world (or its pictures) doesn't stop the others; it's
     // reported once the rest are done. Throttling and sign-in stop everything.
+    // Data from a newer version pauses just that world (see NewerData).
     let failed = null;
-    const each = async (fn) => {
+    const each = async (fn, id) => {
       try { return await fn(); } catch (e) {
+        if (e instanceof NewerData) { paused.set(id, { format: e.format }); return false; }
         if (e instanceof auth.Throttled || e instanceof auth.ReauthRequired || e instanceof folder.NeedsPermission || (p.needsNetwork && !navigator.onLine)) throw e;
         failed ||= e;
         return false;
       }
     };
-    for (const wid of await worldsToSync(folders)) await each(() => syncWorld(wid, folders, dirty && store.hasUnsynced(isWorldRec(wid))));
-    if (!failed) await store.saveMeta({ syncedRev: rev });
+    const spec = deletedSpec();
+    if (p.conflictCopies) await mergeCopies('', /^deleted.+\.json$/i, (json) => { checkFormat(json, 'The list of deleted worlds'); return store.mergeRecords(json, { scope: spec.scope }); }).catch((e) => { if (!(e instanceof NewerData)) throw e; paused.set('deleted', { format: e.format }); });
+    if (!paused.has('deleted')) await each(() => withRetries('deleted.json', () => syncFile(spec, dirty && store.hasUnsynced(spec.scope), 'The list of deleted worlds')), 'deleted');
+    const folders = await p.list('Worlds', true);
+    for (const wid of await worldsToSync(folders)) {
+      if (paused.has(wid)) continue;
+      await each(() => syncWorld(wid, folders, dirty && store.hasUnsynced(isWorldRec(wid))), wid);
+    }
+    // Paused worlds' changes are still to send, so this sync doesn't count as complete.
+    if (!failed && !paused.size) await store.saveMeta({ syncedRev: rev });
     let complete = true;
-    for (const wid of liveWorlds()) complete = (await each(() => syncImages(wid))) && complete;
+    for (const wid of liveWorlds()) if (!paused.has(wid)) complete = (await each(() => syncImages(wid), wid)) && complete;
+    if ([...paused.keys()].some((k) => !before.has(k))) newerListeners.forEach((fn) => fn(pausedByNewer()));
     if (failed) throw failed;
     await removeDeletedFolders(folders);
     // The old layout is retired only once every world folder holds its pictures.
     if (legacy && complete) await retireLegacy();
     await store.saveMeta({ lastSync: Date.now() });
-    setStatus(store.isDirty() ? 'pending' : 'synced');
+    if (paused.size) {
+      const names = pausedByNewer().map((x) => x.id === 'deleted' ? 'the list of deleted worlds' : `“${x.name}”`);
+      setStatus('newer', `${names.join(', ')} ${names.length === 1 ? 'was' : 'were'} synced by a newer version of WorldAtlas, so ${names.length === 1 ? 'it isn’t' : 'they aren’t'} syncing on this device. Update WorldAtlas to sync ${names.length === 1 ? 'it' : 'them'} again; nothing on this device is lost.`);
+    } else setStatus(store.isDirty() ? 'pending' : 'synced');
   } catch (e) {
     console.error('Sync failed', e);
     if (e instanceof folder.NeedsPermission) { setStatus('reauth', e.message); return; }
@@ -147,11 +187,15 @@ const deletedWorlds = () => new Set([...store.data.worlds.values()].filter((w) =
 const recordsWhere = (keep) => Object.fromEntries(RECORD_STORES.map((s) => [s, [...store.data[s].values()].filter((r) => store.syncable(r) && keep(r))]));
 const snapshotOf = (body) => Object.fromEntries(RECORD_STORES.flatMap((s) => (body[s] || []).map((r) => [r.id, r.updatedAt || 0])));
 
-// A world's records: world.json in its folder.
-const worldSpec = (wid, path) => ({
+// A world's records: world.json in its folder (and, in layout 2, the article
+// files it lists).
+const worldSpec = (wid, path, name) => ({
   path, key: `w:${wid}`,
   collect: () => recordsWhere(isWorldRec(wid)),
-  merge: (json) => store.mergeRecords(json, { detectConflicts: true, scope: isWorldRec(wid) }),
+  merge: async (json) => {
+    const ahead = await store.mergeRecords(json, { detectConflicts: true, scope: isWorldRec(wid) });
+    return (await mergeArticleFiles(wid, name, json)) || ahead;
+  },
   hasLocal: () => true,
   agreed: (body) => store.markSynced(snapshotOf(body)),
 });
@@ -175,6 +219,25 @@ function deletedSpec() {
   };
 }
 
+// Layout 2: the article files world.json lists, each read when its stamp is
+// new to this device. True if this device has newer articles than they hold.
+async function mergeArticleFiles(wid, name, json) {
+  const list = json?.articleFiles;
+  if (!list || typeof list !== 'object') return false;
+  const seen = { ...(store.meta.articleStamps?.[wid] || {}) };
+  let ahead = false;
+  for (const [file, stamp] of Object.entries(list)) {
+    if (!/^[\w.-]+\.json$/.test(file) || seen[file] === stamp) continue;
+    const part = await P().readJSON(`Worlds/${name}/articles/${file}`);
+    if (!part) continue; // not there yet (still uploading): next time
+    checkFormat(part, `“${store.world(wid)?.name || name}”`);
+    ahead = (await store.mergeRecords({ articles: Array.isArray(part.articles) ? part.articles : [] }, { detectConflicts: true, scope: isWorldRec(wid) })) || ahead;
+    seen[file] = stamp;
+  }
+  await store.saveMeta({ articleStamps: { ...(store.meta.articleStamps || {}), [wid]: seen } });
+  return ahead;
+}
+
 // Folder name for a world: its name, made safe for any drive, kept unique.
 const safeName = (name) => String(name || '').replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, '').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 60) || 'World';
 const folderMap = () => store.meta.folders || {};
@@ -191,7 +254,9 @@ async function worldsToSync(folders) {
     const wid = json?.worlds?.[0]?.id;
     if (!wid) continue;
     if (deletedWorlds().has(wid)) continue;
+    if (formatOf(json) > SYNC_READS) { paused.set(wid, { format: formatOf(json), name: json.worlds[0].name }); continue; } // added once it's readable
     await store.mergeRecords(json, { detectConflicts: true, scope: isWorldRec(wid) });
+    await mergeArticleFiles(wid, name, json);
     map[wid] = name;
   }
   await saveFolders(map);
@@ -219,11 +284,13 @@ async function syncWorld(wid, folders, dirty) {
   let copies = false;
   if (P().conflictCopies && folders.has(name)) {
     const theirHistory = [];
-    copies = await mergeCopies(`Worlds/${name}`, /^history.+\.json$/i, async (json) => { theirHistory.push(...(json.history || [])); await store.mergeHistory(json.history, (h) => h.worldId === wid); });
-    copies = (await mergeCopies(`Worlds/${name}`, /^world.+\.json$/i, (json) => store.mergeRecords(json, { history: theirHistory, scope: isWorldRec(wid) }))) || copies;
+    const what = `“${store.world(wid)?.name || name}”`;
+    copies = await mergeCopies(`Worlds/${name}`, /^history.+\.json$/i, async (json) => { checkFormat(json, what); theirHistory.push(...(json.history || [])); await store.mergeHistory(json.history, (h) => h.worldId === wid); });
+    copies = (await mergeCopies(`Worlds/${name}`, /^world.+\.json$/i, (json) => { checkFormat(json, what); return store.mergeRecords(json, { history: theirHistory, scope: isWorldRec(wid) }); })) || copies;
   }
-  const changed = await withRetries(`${name}/world.json`, () => syncFile(worldSpec(wid, `Worlds/${name}/world.json`), dirty || copies));
-  if (changed || dirty || copies) await withRetries(`${name}/history.json`, () => syncFile(historySpec(wid, `Worlds/${name}/history.json`), dirty || copies));
+  const label = `“${store.world(wid)?.name || name}”`;
+  const changed = await withRetries(`${name}/world.json`, () => syncFile(worldSpec(wid, `Worlds/${name}/world.json`, name), dirty || copies, label));
+  if (changed || dirty || copies) await withRetries(`${name}/history.json`, () => syncFile(historySpec(wid, `Worlds/${name}/history.json`), dirty || copies, label));
 }
 
 // Merge each file in `dir` whose name matches (but isn't the real file), then remove it.
@@ -279,7 +346,7 @@ async function withRetries(what, fn) {
 
 // Sync one file. Returns false on a write race (merge again), else 'changed'
 // if it was read or written, or 'same'.
-async function syncFile(spec, dirty) {
+async function syncFile(spec, dirty, what = spec.path) {
   const p = P();
   const tags = store.meta.eTags || {};
   const st = await p.stat(spec.path);
@@ -289,7 +356,9 @@ async function syncFile(spec, dirty) {
   } else {
     remoteTag = st.tag;
     if (remoteTag !== tags[spec.key]) {
-      localAhead = await spec.merge(await p.readJSON(spec.path, st));
+      const json = await p.readJSON(spec.path, st);
+      checkFormat(json, what); // newer than this version reads: leave it alone
+      localAhead = await spec.merge(json);
       changed = true;
     } else {
       localAhead = dirty;
@@ -298,7 +367,7 @@ async function syncFile(spec, dirty) {
   // Snapshot now: the upload (and the sync baseline) cover exactly this state.
   const body = spec.collect();
   if (localAhead) {
-    const tag = await p.writeJSON(spec.path, { app: 'WorldAtlas', version: 2, savedAt: Date.now(), ...body }, remoteTag);
+    const tag = await p.writeJSON(spec.path, { app: 'WorldAtlas', version: 2, format: SYNC_FORMAT, reads: SYNC_READS, savedAt: Date.now(), ...body }, remoteTag);
     if (tag === false) return false; // someone else wrote first — merge again
     remoteTag = tag;
     changed = true;

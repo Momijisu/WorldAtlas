@@ -161,7 +161,7 @@ export async function readWorld(blob) {
   const manifest = parse('manifest.json');
   if (manifest.app !== 'WorldAtlas' || manifest.kind !== 'world') throw new Error('Not a WorldAtlas .world file.');
   const version = Number(manifest.version) || 1;
-  if (version > FORMAT) throw new Error('This .world file was made by a newer version of WorldAtlas. Update WorldAtlas (Settings → About this app), then open it again.');
+  if (version > FORMAT) throw Object.assign(new Error('This .world file was made by a newer version of WorldAtlas. Update WorldAtlas (Settings → About this app), then open it again.'), { newer: true });
   let world, articles, maps, history;
   if (version === 1) {
     const body = parse('world.json');

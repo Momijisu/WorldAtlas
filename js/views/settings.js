@@ -227,6 +227,32 @@ async function stopOneDrive() {
   sync.refreshStatus();
 }
 
+// Data saved by a newer version than this one reads (synced files, or a .world
+// file): say what, and offer to update. Nothing is merged or written over meanwhile.
+export async function updateFromNewer() {
+  const latest = await state.checkForUpdate?.();
+  if (latest && latest !== self.WA_VERSION) { toast('Updating WorldAtlas…'); state.applyUpdate(); return; }
+  modal('No update found yet', `<p>This is WorldAtlas ${esc(self.WA_VERSION)}, the newest this copy can find${navigator.onLine ? '' : ' (you’re offline)'}.</p>
+    <p class="small muted">If the other device uses a newer version, this one should get it soon: try again later. If you run your own copy of WorldAtlas, update it from GitHub, or use the online version at momijisu.github.io/WorldAtlas.</p>
+    <div class="actions"><button class="btn primary" data-close-ok>OK</button></div>`, { onMount: (m, close) => { m.querySelector('[data-close-ok]').onclick = () => close(); } });
+}
+export function newerDataDialog(items, { file = false } = {}) {
+  const what = file ? 'This .world file was' : items.length === 1 ? `${items[0].id === 'deleted' ? 'The list of deleted worlds' : `“${items[0].name}”`} was` : `${items.length} of your worlds were`;
+  return modal('Saved by a newer version', `<p>${what} saved by a newer version of WorldAtlas than this one (${esc(self.WA_VERSION)}), so this device can’t read ${file || items.length === 1 ? 'it' : 'them'} yet.</p>
+    ${file ? '<p class="small muted">Nothing has been opened or changed.</p>' : `<p class="small muted">${items.length === 1 ? 'It' : 'They'} won’t sync on this device until you update. Your copy here is kept, and nothing is written over the newer data; once updated, it all syncs as usual.</p>
+      ${items.length > 1 ? `<ul class="small">${items.map((x) => `<li>${esc(x.name)}</li>`).join('')}</ul>` : ''}`}
+    <div class="actions"><button class="btn quiet" data-later>Not now</button><button class="btn primary" data-update>${icon('arrow-up')} Update WorldAtlas</button></div>`, {
+    onMount: (m, close) => {
+      m.querySelector('[data-later]').onclick = () => close();
+      m.querySelector('[data-update]').onclick = () => { close(); updateFromNewer(); };
+    },
+  });
+}
+
+// Synced data from a newer version: what's paused, and a way to update.
+const newerNote = (st) => (st.state === 'newer' ? `<p class="warn">${esc(st.message)}</p><p><button class="btn" data-update-app>${icon('arrow-up')} Update WorldAtlas</button></p>` : '');
+document.addEventListener('click', (e) => { if (e.target.closest('[data-update-app]')) updateFromNewer(); });
+
 function oneDriveBody(el) {
   const st = sync.getStatus();
   const acct = auth.account();
@@ -242,9 +268,10 @@ function oneDriveBody(el) {
       <p><button class="btn primary" id="connectBtn">Reconnect OneDrive</button> <button class="btn quiet" id="disconnectBtn">Disconnect</button></p>`;
   } else {
     main = `<p>Connected as <b>${esc(acct?.name || '')}</b> <span class="muted">${esc(acct?.username || '')}</span></p>
-      <p>Status: <b class="status-${st.state}">${esc({ synced: 'Up to date', syncing: 'Syncing…', pending: 'Changes waiting to upload', offline: 'Offline', error: 'Error' }[st.state] || st.state)}</b>
+      <p>Status: <b class="status-${st.state}">${esc({ synced: 'Up to date', syncing: 'Syncing…', pending: 'Changes waiting to upload', offline: 'Offline', error: 'Error', newer: 'Some data is from a newer version' }[st.state] || st.state)}</b>
       <span class="muted">· last synced ${timeAgo(store.meta.lastSync)}</span></p>
       ${st.state === 'error' ? `<p class="warn">${esc(st.message)}</p>` : ''}
+      ${newerNote(st)}
       <p><button class="btn primary" id="syncNowBtn">${icon('arrows-clockwise')} Sync now</button> <button class="btn quiet" id="disconnectBtn">Disconnect</button></p>`;
   }
   el.innerHTML = `${main}
@@ -286,9 +313,10 @@ function folderBody(el) {
       <p><button class="btn primary" id="allowFolderBtn">Allow access</button> <button class="btn quiet" id="stopFolderBtn">Stop folder sync</button></p>`;
   } else {
     main = `<p>Syncing with the folder <b>${esc(sync.folderName())}</b> on this computer.</p>
-      <p>Status: <b class="status-${st.state}">${esc({ synced: 'Up to date', syncing: 'Syncing…', pending: 'Changes waiting to save', error: 'Error' }[st.state] || st.state)}</b>
+      <p>Status: <b class="status-${st.state}">${esc({ synced: 'Up to date', syncing: 'Syncing…', pending: 'Changes waiting to save', error: 'Error', newer: 'Some data is from a newer version' }[st.state] || st.state)}</b>
       <span class="muted">· last synced ${timeAgo(store.meta.lastSync)}</span></p>
       ${st.state === 'error' ? `<p class="warn">${esc(st.message)}</p>` : ''}
+      ${newerNote(st)}
       <p><button class="btn primary" id="syncFolderNow">${icon('arrows-clockwise')} Sync now</button> <button class="btn quiet" id="chooseFolderBtn">Choose another folder</button> <button class="btn quiet" id="stopFolderBtn">Stop folder sync</button></p>`;
   }
   el.innerHTML = main;
@@ -327,7 +355,10 @@ export async function openWorldFile(file) {
     const r = await importWorld(file);
     toast(`${r.added ? 'Added' : 'Merged in'} “${r.name}”${r.clashes ? `. ${r.clashes} article${r.clashes === 1 ? ' was' : 's were'} changed in both places: see “Conflicts to resolve” in the sidebar` : ''}${r.missingImages ? `. ${r.missingImages} picture${r.missingImages === 1 ? ' was' : 's were'} missing from the file` : ''}.`, r.clashes || r.missingImages ? 8000 : 4000);
     location.hash = `#/w/${r.wid}`;
-  } catch (e) { toast('Couldn’t open that file: ' + e.message, 6000); }
+  } catch (e) {
+    if (e.newer) return newerDataDialog([], { file: true });
+    toast('Couldn’t open that file: ' + e.message, 6000);
+  }
 }
 
 async function exportBackup() {

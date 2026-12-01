@@ -290,7 +290,7 @@ body.nav-mini.update-ready .nav-settings::after { position: absolute; top: 2px; 
 .sync-badge:hover { border-color: var(--rule-strong); }
 .sync-badge.synced { color: var(--ok); }
 .sync-badge.pending, .sync-badge.syncing { color: var(--brass); }
-.sync-badge.error, .sync-badge.reauth { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.sync-badge.error, .sync-badge.reauth, .sync-badge.newer { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
 .sync-badge.syncing .i { animation: spin 1.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -737,7 +737,7 @@ textarea.md { border-radius: 0 0 var(--r) var(--r); font: 1rem/1.65 var(--serif)
 .settings details label { margin-top: .7rem; }
 code.copy { user-select: all; word-break: break-all; }
 .status-synced { color: var(--ok); }
-.status-error { color: var(--warn); }
+.status-error, .status-newer { color: var(--warn); }
 .rel-row .rel-from { font-size: .78rem; }
 option.opt-dim { color: var(--muted); }
 /* Scripts (js/scripts.js): handwriting and a world's own fonts. */

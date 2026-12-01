@@ -59,6 +59,14 @@ Apps/WorldAtlas/
   Legacy/                            files from an older layout, moved aside
 ```
 
+### Formats and older or newer versions
+
+Every file WorldAtlas writes says which layout it's in (`"format": 1`, the layout above) and the newest layout the version that wrote it can read (`"reads": 2`).
+
+- **Layout 2** is coming in a later version: each world's articles move into `Worlds/<world name>/articles/<template>.json` (characters in one file, locations in another…), listed in `world.json`, so a change uploads only the files it touches. WorldAtlas 1.74 already reads layout 2, but still writes layout 1, so every device can read what every other writes. Layout 2 will only be switched on once devices have had time to update.
+- **Data from a newer version:** if a world's synced files are in a layout newer than this version can read, this device leaves them alone: it doesn't merge them or write over them, and that world stops syncing here (other worlds carry on). It says so on the sync badge and in Settings, and asks once whether to update. Your copy on the device is kept; after updating, everything syncs as usual, including changes made meanwhile.
+- Versions before 1.74 don't check formats, which is why a new layout is only written once they've had time to update.
+
 ### Staying signed in
 
 Microsoft limits a browser sign-in to 24 hours. WorldAtlas renews it in the background before then, so nothing interrupts you.

@@ -68,6 +68,7 @@ async function boot() {
     }
   });
   sync.onStatus(renderSyncBadge);
+  sync.onNewerData((items) => import('./views/settings.js').then((m) => m.newerDataDialog(items)));
   sync.start();
   // Keep the OneDrive sign-in alive in the background (see auth.renewSilently).
   const renew = async () => { if (auth.needsRenewal() && await auth.renewSilently()) sync.sync(); };
@@ -165,6 +166,7 @@ export async function checkForUpdate() {
 }
 state.checkForUpdate = checkForUpdate;
 state.latestVersion = () => latestSeen;
+state.checkForUpdate = checkForUpdate;
 state.updateWaiting = () => updateShown;
 
 // On a first visit with nothing saved, open a local-only example world so there
@@ -258,6 +260,7 @@ function renderSyncBadge({ state: st, message }) {
   const labels = {
     off: ['cloud-slash', 'Local only'], syncing: ['arrows-clockwise', 'Syncing'], synced: ['cloud-check', 'Synced'],
     pending: ['cloud-arrow-up', 'Unsynced'], offline: ['cloud-slash', 'Offline'], error: ['warning', 'Sync error'], reauth: ['warning', 'Reconnect'],
+    newer: ['warning', 'Update to sync'],
   };
   const [ic, text] = labels[st];
   btn.className = 'sync-badge ' + st;
