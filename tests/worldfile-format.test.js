@@ -1,15 +1,16 @@
 // The .world format (2: articles split into one file per template) must never
 // break a .world file, either way round:
 // - this version writes format 2, reads it back whole, and still opens format 1
-//   files, including ones made by the live release's own code;
-// - the live release's code (an older WorldAtlas) refuses a format 2 file
+//   files, including ones made by release 1.73.1's own code;
+// - release 1.73.1's code (an older WorldAtlas) refuses a format 2 file
 //   outright, changing nothing, rather than opening part of it;
 // - an incomplete, damaged or newer file is refused before anything is saved.
-// The older code is the published release's: `git show origin/main:js/…`.
+// The older code is release 1.73.1's (the last to write format 1), straight from git.
 const { execSync } = require('child_process');
 const { run, check, openExample } = require('./lib');
 
-const OLD = (file) => execSync(`git show origin/main:js/${file}`, { cwd: __dirname + '/..' }).toString()
+const OLD_RELEASE = '350c94a'; // Release 1.73.1
+const OLD = (file) => execSync(`git show ${OLD_RELEASE}:js/${file}`, { cwd: __dirname + '/..' }).toString()
   .replace(/from '\.\/([^']+)'/g, "from '/js/$1'"); // its own imports resolve to this copy's modules
 
 run('world files: format 2, and compatibility with format 1 and older versions', async ({ browser, errors }) => {
@@ -27,7 +28,7 @@ run('world files: format 2, and compatibility with format 1 and older versions',
     return { articles: pick(s.articlesOf(w)), maps: pick(s.mapsOf(w)), world: s.world(w).name, images: (await s.imageIds()).length };
   }, wid);
 
-  // ---- device A: export the example world (format 2) and, with the live release's code, format 1
+  // ---- device A: export the example world (format 2) and, with release 1.73.1's code, format 1
   const a = await device();
   const wid = await openExample(a);
   await a.evaluate(async (w) => { // something in a custom template, too
@@ -51,7 +52,7 @@ run('world files: format 2, and compatibility with format 1 and older versions',
   check('articles are in one file per template', made.groups.length > 5 && made.groups.every(([n, types]) => types.length && types.every((t) => n === `world/articles/${t}.json`)), made.groups.map(([n, t]) => `${n}:${t.length}`));
   check('including a template of your own', made.groups.some(([n]) => n === 'world/articles/c-house01.json'));
 
-  // ---- device B: the live release's code meets a format 2 file
+  // ---- device B: release 1.73.1's code meets a format 2 file
   const b = await device();
   await openExample(b);
   const bBefore = await counts(b);
@@ -68,7 +69,7 @@ run('world files: format 2, and compatibility with format 1 and older versions',
   check('…having changed nothing', JSON.stringify(await counts(b)) === JSON.stringify(bBefore), [await counts(b), bBefore]);
 
   // ---- device C: this version opens both, and gets exactly the world
-  for (const [label, bytes] of [['format 2', made.v2], ['format 1 (made by the live release)', made.v1]]) {
+  for (const [label, bytes] of [['format 2', made.v2], ['format 1 (made by 1.73.1)', made.v1]]) {
     const c = await device();
     await c.goto((process.env.WA_URL || 'http://localhost:8766/') + '#/');
     await c.waitForSelector('#view');
