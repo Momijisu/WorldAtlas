@@ -113,6 +113,7 @@ export function viewBook(wid, { only = null } = {}) {
         <label class="check secret-opt">${cb('gm', gm)} <span>Secrets &amp; GM notes<small>Leave off for a copy for players.</small></span></label></div>
       <div class="bk-sec"><div class="field-label">Look</div>
         <div class="bk-looks">${Object.entries(LOOKS).map(([k, l]) => `<button type="button" class="bk-look${s.look === k ? ' on' : ''}" data-look="${k}" aria-pressed="${s.look === k}"><i></i>${esc(l.label)}</button>`).join('')}</div>
+        ${LOOKS[s.look].texture ? `<label class="check bk-texture">${cb('texture', s.texture)} ${esc(LOOKS[s.look].texture)}</label>` : ''}
         <div class="seg bk-pagesize">${Object.entries(PAGES).map(([k, l]) => `<button type="button" data-page="${k}" class="${s.page === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
   }
 
@@ -153,6 +154,7 @@ export function viewBook(wid, { only = null } = {}) {
     // Keys: kind:id, or kind:id:heading for headings (a heading may hold ':').
     const [kind, a, b] = (({ i = k.indexOf(':'), j = k.indexOf(':', i + 1) }) => (j < 0 ? [k.slice(0, i), k.slice(i + 1)] : [k.slice(0, i), k.slice(i + 1, j), k.slice(j + 1)]))({});
     if (k === 'gm') { gm = on; drawSide(); return redraw(); }
+    if (k === 'texture') { s.texture = on; return changed(); }
     if (k === 'maps') { s.parts.maps = on; if (on) s.skipMaps = []; return changed(); }
     if (kind === 'p') s.parts[a] = on;
     else if (kind === 'm') { if (on) s.parts.maps = true; toggle(s.skipMaps, a, !on); }
@@ -205,7 +207,7 @@ export function viewBook(wid, { only = null } = {}) {
       }
       const old = pagedStyles();
       const out = document.createElement('div');
-      out.className = `bk-render look-${s.look}`;
+      out.className = `bk-render look-${s.look}${s.texture ? '' : ' no-texture'}`;
       out.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden';
       pagesBox.append(out);
       // Paged.js lays out what's inside the element it's given; the book's own

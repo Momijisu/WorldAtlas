@@ -1,6 +1,7 @@
 // The Book page: a PDF of the world. Opening it from the world overview and from
 // an article, its pages (laid out by Paged.js) with a contents list that has page
-// numbers, secrets left out unless chosen (and never remembered), leaving out a
+// numbers, secrets left out unless chosen (and never remembered), the 5e book's
+// parchment texture (optional), leaving out a
 // template, an article or a heading (kept with the world), links between
 // articles inside the book, hidden map pins, the looks, and printing only the
 // pages.
@@ -96,10 +97,24 @@ run('book: export a PDF', async ({ newPage }) => {
   const map = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pagedjs_pages .pm-pin').length, key: document.querySelectorAll('.pagedjs_pages .pm-key li').length }));
   check('a hidden pin isn’t drawn on the map, but is in its key', map.drawn === 3 && map.key === 6, map);
 
+  // ---- the 5e book's parchment texture
+  const bg = () => p.evaluate(() => getComputedStyle(document.querySelector('.pagedjs_page')).backgroundImage);
+  check('the 5e book’s pages have a parchment texture', (await bg()).includes('parchment.jpg'), await bg());
+  await p.uncheck('[data-k="texture"]');
+  await settled();
+  check('…which can be turned off, for plain pages', (await bg()) === 'none' && (await book()).texture === false, await bg());
+  await p.emulateMedia({ media: 'print' });
+  check('…when printed too', (await bg()) === 'none');
+  await p.emulateMedia({ media: 'screen' });
+  await p.check('[data-k="texture"]');
+  await settled();
+  check('…and on again', (await bg()).includes('parchment.jpg') && (await book()).texture === true);
+
   // ---- looks
   await p.click('[data-look="ink"]');
   await settled();
   check('choosing a look changes the pages and is kept', await p.$('.pagedjs_pages .book.look-ink') !== null && (await book()).look === 'ink');
+  check('a look without a texture doesn’t offer one', await p.$('[data-k="texture"]') === null);
   await p.click('[data-page="letter"]');
   await settled();
   const size = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pagedjs-width').trim());

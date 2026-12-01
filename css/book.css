@@ -40,6 +40,7 @@
 .bk-look[data-look="ink"] i { background: linear-gradient(#231c14 0 0) 18% 22% / 50% 4px no-repeat, linear-gradient(#d8cbb4 0 0) 18% 34% / 64% 1px no-repeat, linear-gradient(#f6efe2 0 0) 80% 72% / 30% 20px no-repeat, #fffdf8; }
 .bk-look[data-look="app"] i { background: linear-gradient(#e9e1d1 0 0) 18% 22% / 50% 4px no-repeat, linear-gradient(#3a3027 0 0) 18% 34% / 64% 1px no-repeat, linear-gradient(#211b15 0 0) 80% 72% / 30% 20px no-repeat, #16120e; }
 .bk-pagesize { margin-top: .8rem; }
+.bk .bk-texture { margin-top: .8rem; font: .95rem var(--sans); }
 
 .bk-bar { display: flex; align-items: center; gap: .8rem; margin-bottom: .9rem; color: var(--muted); font: .9rem var(--sans); min-height: 34px; }
 .bk-bar .i { width: 16px; height: 16px; vertical-align: -3px; }
@@ -54,6 +55,7 @@
 .bk-render.look-ink .pagedjs_page { --paper: #fffdf8; }
 .bk-render.look-app .pagedjs_page { --paper: #16120e; }
 .bk-render.look-tome .pagedjs_page { background: url(../assets/print/parchment.jpg) 0 0 / 12cm, #EEE5CE; }
+.bk-render.look-tome.no-texture .pagedjs_page { background: #EEE5CE; }
 .bk-empty { padding: 3rem 1rem; text-align: center; color: var(--muted); border: 1px dashed var(--rule-strong); }
 @media (max-width: 1100px) { .bk { grid-template-columns: 320px minmax(0, 1fr); } .bk-render { --bk-zoom: .26; } }
 @media (max-width: 860px) {
