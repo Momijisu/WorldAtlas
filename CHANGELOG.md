@@ -1,6 +1,6 @@
 # What's new
 
-## 1.76.0
+## 1.76.0 · 2 December 2026
 
 - **Shorter articles share pages in a PDF:** articles now follow one another instead of each starting a new page, so short ones no longer leave mostly-empty pages. Give an important article a page of its own with the page button beside it in the list (it starts a new page and nothing else shares it), or tick **Every article on a page of its own**. Maps keep a page of their own unless you mark one to share.
 - **Maps beside their articles:** a map attached to an article now comes right after that article in the PDF. Other maps go at the back, in the appendix.
