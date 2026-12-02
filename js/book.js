@@ -8,6 +8,9 @@
 //   own                 { articleId | mapId: true | false }: starts on a page of its
 //                       own that nothing else shares, against the default (articles
 //                       share pages unless ownPages is on; maps have their own)
+//   place               { mapId: 'top' | 'column' | 'page' }: where a map attached
+//                       to an article goes: across the top of it (the default), in
+//                       one column of it, or on a page of its own after it
 //   skipTypes           templates left out
 //   picks               { articleId: true | false }: an article ticked or unticked
 //                       against its template's choice (empty ones start unticked)
@@ -47,6 +50,7 @@ export function bookSettings(w) {
     texture: b.texture !== false,
     parts: { ...PART_DEFAULTS, ...parts },
     own: { ...(b.own || {}) },
+    place: { ...(b.place || {}) },
     skipTypes: [...(b.skipTypes || [])],
     picks: { ...(b.picks || {}) },
     skipMaps: [...(b.skipMaps || [])],
@@ -125,10 +129,13 @@ export const droppedFor = (s, a) => new Set([...(s.dropType[parentOf(a.type)] ||
 
 // Whether an article or map starts on a page that nothing else shares.
 export const ownPage = (s, x, isMap = false) => s.own[x.id] ?? (isMap || s.parts.ownPages);
+export const PLACES = { top: 'Across the top', column: 'In one column', page: 'On its own page' };
+export const placeOf = (s, m) => (Object.hasOwn(PLACES, s.place[m.id]) ? s.place[m.id] : 'top');
 
 // What the book holds, in order: { articles, maps, withArticle, appendix }.
-// A map goes after the first article in the book it's attached to
-// (withArticle: articleId → [maps]); the rest go at the back (appendix).
+// A map goes with the first article in the book it's attached to
+// (withArticle: articleId → [maps]): at its top, or on a page of its own after
+// it. The rest go at the back (appendix).
 export function contents(wid, s, only) {
   const articles = only ? [store.article(only)].filter(Boolean)
     : categories(wid).flatMap((c) => c.articles.filter((a) => included(s, a)));
@@ -165,7 +172,7 @@ function infobox(wid, a, s, cal) {
   </aside>`;
 }
 
-function articleHTML(wid, art, s, cal, gm) {
+function articleHTML(wid, art, s, cal, gm, topMaps = '') {
   const t = TYPES[art.type] || TYPES.article;
   const drop = droppedFor(s, art);
   const vers = versionsOf(art);
@@ -176,6 +183,7 @@ function articleHTML(wid, art, s, cal, gm) {
   return `<section class="pa${ownPage(s, art) ? ' own' : ''}" id="${ID(art)}">
     <header class="pa-head">${nameTag(wid)}<div class="pa-type">${esc(t.label)}${vers ? ` · ${esc(version.name || '')}` : ''}</div><h1>${esc(a.title)}</h1>
       ${a.aliases?.length ? `<div class="pa-aka">Also known as ${a.aliases.map((x) => `<b>${esc(x)}</b>`).join(', ')}</div>` : ''}</header>
+    ${topMaps}
     ${infobox(wid, a, s, cal)}
     ${a.summary ? `<p class="lead">${renderInline(a.summary, wid)}</p>` : ''}
     ${body(a.body)}
@@ -192,7 +200,9 @@ function articleHTML(wid, art, s, cal, gm) {
 // A map on its own page: its picture with numbered places and outlined
 // regions drawn over it (not hidden ones: the picture already names them),
 // then the key.
-function mapHTML(wid, m, s, label) {
+// top: in the article it's attached to, under its title: 'top' across the
+// columns, 'column' in one of them.
+function mapHTML(wid, m, s, label, { attached = false, top = null } = {}) {
   const nums = pinNumbers(m);
   const pins = m.pins || [];
   const regions = (m.regions || []).filter((r) => r.points?.length > 2);
@@ -200,14 +210,14 @@ function mapHTML(wid, m, s, label) {
     const a = linkedArticle(wid, it);
     return a ? `<a href="#/w/${wid}/a/${a.id}">${esc(itemTitle(it) || a.title)}</a>` : esc(itemTitle(it) || 'Untitled');
   };
-  return `<section class="pm${ownPage(s, m, true) ? ' own' : ''}" id="${MID(m)}">${nameTag(wid)}<div class="pm-top"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1>
+  return `${top ? `<div class="pa-map${top === 'column' ? ' in-col' : ''}" id="${MID(m)}"><div class="pm-top">` : `<section class="pm${attached || ownPage(s, m, true) ? ' own' : ''}" id="${MID(m)}">${nameTag(wid)}<div class="pm-top"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1>`}
     <div class="pm-img"><img data-img="${esc(m.image)}" alt="">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions.filter((r) => !r.hide).map((r) => `<polygon points="${r.points.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`).join(' ')}" style="--c:${esc(r.color || '#9b2f1e')}"/>`).join('')}</svg>
       ${pins.filter((p) => !p.hide).map((p) => `<span class="pm-pin" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%">${nums.get(p.id)}</span>`).join('')}</div></div>
     ${pins.length || regions.length ? `<ul class="pm-key">
       ${pins.map((p) => `<li><b class="pm-n${p.hide ? ' on-map' : ''}">${p.hide ? '' : nums.get(p.id)}</b>${name(p)}</li>`).join('')}
       ${regions.map((r) => `<li><b class="pm-sw" style="--c:${esc(r.color || '#9b2f1e')}"></b>${name(r)}</li>`).join('')}</ul>` : ''}
-  </section>`;
+  ${top ? '</div>' : '</section>'}`;
 }
 
 function timelineHTML(wid, articles, cal) {
@@ -261,11 +271,16 @@ export async function buildBook(wid, s, { only = null, gm = false } = {}) {
     ${parts.cover ? `<section class="pc">${w.image && parts.pictures ? `<div class="pc-img" data-bg="${esc(w.image)}"></div>` : ''}
       <div class="pc-text"><h1>${esc(w.name)}</h1><div class="pc-rule"><span></span></div>${w.subtitle ? `<p>${esc(w.subtitle)}</p>` : ''}</div></section>` : ''}
     ${parts.toc && (articles.length || maps.length) ? `<section class="pt">${nameTag(wid)}<h1>Contents</h1>
-      ${groups.map((g) => `<h3>${esc((TYPES[g.type] || TYPES.article).plural)}</h3><ol>${g.list.map((a) => entry(ID(a), a.title)).join('')}</ol>`).join('')}
-      ${tl ? `<h3>Chronicle</h3><ol>${entry('p-timeline', 'Timeline')}</ol>` : ''}
-      ${maps.length || ix ? `<h3>Appendix</h3><ol>${maps.map((m) => entry(MID(m), m.name)).join('')}${ix ? entry('p-index', 'Index') : ''}</ol>` : ''}
+      <ol>${groups.map((g) => entry(ID(g.list[0]), (TYPES[g.type] || TYPES.article).plural)).join('')}
+        ${tl ? entry('p-timeline', 'Timeline') : ''}</ol>
+      ${appendix.length || ix ? `<h3>Appendix</h3><ol>${appendix.length ? entry(MID(appendix[0]), 'Maps') : ''}${ix ? entry('p-index', 'Index') : ''}</ol>` : ''}
     </section>` : ''}
-    ${articles.map((a) => articleHTML(wid, a, s, cal, gm) + (withArticle.get(a.id) || []).map((m) => mapHTML(wid, m, s, 'Map')).join('')).join('')}
+    ${articles.map((a) => {
+      const own = (withArticle.get(a.id) || []).filter((m) => placeOf(s, m) === 'page');
+      const top = (withArticle.get(a.id) || []).filter((m) => !own.includes(m));
+      return articleHTML(wid, a, s, cal, gm, top.map((m) => mapHTML(wid, m, s, '', { top: placeOf(s, m) })).join(''))
+        + own.map((m) => mapHTML(wid, m, s, 'Map', { attached: true })).join('');
+    }).join('')}
     ${tl}
     ${appendix.map((m) => mapHTML(wid, m, s, 'Appendix · Map')).join('')}
     ${ix}`;

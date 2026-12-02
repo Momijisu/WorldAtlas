@@ -67,6 +67,9 @@
 @media (hover: none) { .bk-own { opacity: .6; } }
 .bk-row .bk-own + .bk-chip { margin-left: 0; }
 .bk-row label + .bk-own { margin-left: auto; }
+.bk-place { flex: none; width: auto; height: 26px; min-height: 0; padding: 0 1.6rem 0 .45rem; font: .8rem var(--sans); }
+.bk-attached { margin: -.15rem 0 .2rem 1.6rem; font: .78rem var(--sans); color: var(--muted); display: flex; align-items: center; gap: .3rem; }
+.bk-attached .i { width: 12px; height: 12px; }
 /* a page, large */
 .bk-lb { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, #000 85%, transparent); animation: lbIn .18s ease; }
 .bk-lb-stage .pagedjs_page { box-shadow: 0 20px 60px rgba(0, 0, 0, .6); cursor: default; }

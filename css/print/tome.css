@@ -24,7 +24,7 @@
 /* contents */
 .look-tome .pt h1 { font-size: 25pt; }
 .look-tome .pt h3 { font: 700 13pt var(--head); font-variant: small-caps; letter-spacing: 0; text-transform: none; color: #58180D; border-bottom: 2px solid #C0AD6A; padding-bottom: 0; }
-.look-tome .pt li { font: 9.6pt/1.8 var(--body); }
+.look-tome .pt li { font: 700 13pt/2 var(--head); font-variant: small-caps; }
 .look-tome .pt li a { text-decoration: none; color: #000; }
 .look-tome .pt li a i { border-bottom: .05cm dotted #000; }
 
@@ -46,6 +46,7 @@
 .look-tome .prose blockquote { font: italic 9.6pt/1.3 var(--body); color: #2b2116; border-left: 0; padding: 0 1em; }
 
 /* the infobox as a descriptive box at the top of the first column */
+.look-tome .pa-map.in-col { float: none; width: auto; margin: 1.8mm 0 5mm; }
 .look-tome .pa-box { float: none; width: auto; background: #FAF7EA; border: 0; padding: 2.5mm 3mm; margin: 1.8mm 1.8mm 6mm; font: 8.8pt/1.2 var(--side);
   box-shadow: 0 0 0 1.4mm #FAF7EA, 0 0 0 1.8mm #C0AD6A, 1px 4px 10px 1.8mm rgba(0,0,0,.2); }
 .look-tome .pa-box .pa-pic { max-height: 70mm; }

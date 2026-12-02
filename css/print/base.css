@@ -40,7 +40,7 @@
 .pt h1 { text-align: center; margin-bottom: 8mm; }
 .pt h3 { font: 500 8pt var(--side); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin: 6mm 0 1.5mm; padding-bottom: 1.2mm; border-bottom: .5pt solid var(--line); break-after: avoid; }
 .pt ol { list-style: none; padding: 0; margin: 0; }
-.pt li { font: 11pt/1.8 var(--body); break-inside: avoid; }
+.pt li { font: 13pt/2 var(--body); break-inside: avoid; }
 .pt li a { display: flex; align-items: baseline; gap: 1.5mm; color: var(--ink); }
 .pt li a i { flex: 1; border-bottom: .9pt dotted var(--soft); }
 .pt li a::after { content: target-counter(attr(href), page); font-variant-numeric: tabular-nums; }
@@ -85,6 +85,14 @@
 .pm-img { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
 .pm-img img { display: block; max-width: 100%; max-height: 170mm; border: .6pt solid var(--line); }
 .pm:not(.own) .pm-img img { max-height: 125mm; }
+/* a map at the top of the article it's attached to, across the columns */
+.pa-map { column-span: all; margin: 0 0 6mm; }
+.pa-map .pm-img img { max-height: 105mm; }
+.pa-map .pm-key { columns: 4; font-size: 8.5pt; margin-top: 3mm; }
+/* …or in one column (beside the text where a look has no columns) */
+.pa-map.in-col { column-span: none; float: left; width: 50%; margin: 0 6mm 4mm 0; break-inside: avoid; }
+.pa-map.in-col .pm-img img { max-height: 90mm; }
+.pa-map.in-col .pm-key { columns: 2; column-gap: 4mm; font-size: 8pt; }
 .pm-img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pm-img polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke: var(--c); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-dasharray: 4 3; }
 .pm-pin { position: absolute; transform: translate(-50%, -50%); min-width: 5mm; height: 5mm; padding: 0 1mm; box-sizing: border-box; border-radius: 99px; background: var(--pin); color: #fff;

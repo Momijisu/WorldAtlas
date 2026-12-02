@@ -1,10 +1,10 @@
 // The Book page: a PDF of the world. Opening it from the world overview and from
 // an article, its pages (laid out by Paged.js) with a contents list that has page
-// numbers, secrets left out unless chosen (and never remembered), the Fantasy book's
+// numbers (where each template starts), secrets left out unless chosen (and never remembered), the Fantasy book's
 // parchment texture (optional), leaving out a
 // template, an article or a heading (kept with the world), links between
 // articles inside the book, hidden map pins, pages shared or of their own,
-// maps at the back or after their article, the index, a page shown large, the
+// maps at the back or at the top of their article, the index, a page shown large, the
 // looks, and printing only the pages. Runs in Firefox and WebKit too when Playwright has them installed.
 const { run, check, openExample, go, store } = require('./lib');
 
@@ -28,11 +28,11 @@ run('book: export a PDF', async ({ newPage }) => {
   check('the Book page lays out the whole world as pages', pages > 20, pages);
   check('it has a cover and a contents list', await p.$('.pagedjs_page .pc') !== null && (await text()).includes('Contents'));
   const num = await p.evaluate(() => {
-    const a = [...document.querySelectorAll('.pt li a')].find((x) => x.textContent.includes('Queen Ysolde'));
+    const a = [...document.querySelectorAll('.pt li a')].find((x) => x.textContent.includes('Characters'));
     const target = document.querySelector(a.getAttribute('href'));
-    return { shown: getComputedStyle(a, '::after').content, page: target?.closest('.pagedjs_page')?.dataset.pageNumber };
+    return { shown: getComputedStyle(a, '::after').content, page: target?.closest('.pagedjs_page')?.dataset.pageNumber, first: target?.querySelector('h1')?.textContent, articles: [...document.querySelectorAll('.pt li a')].some((x) => x.textContent.includes('Queen Ysolde')) };
   });
-  check('the contents list gives each article’s page number', num.page && /^counter\(target-counter-/.test(num.shown), num);
+  check('the contents list gives the page each template starts on, not every article', num.page && /^counter\(target-counter-/.test(num.shown) && num.first === 'Ilsabet of the Marches' && !num.articles, num);
   check('secrets are left out by default', !(await text()).includes('floating engine is failing'));
 
   // ---- links
@@ -124,8 +124,23 @@ run('book: export a PDF', async ({ newPage }) => {
   await go(p, `#/w/${wid}/book`);
   await settled();
   o = await order();
-  check('a map attached to an article comes right after it', o[o.indexOf(`pa:pa-${ids['Varenhold']}`) + 1] === `pm:pm-${mid}`, o);
-  check('maps have a page of their own', await p.evaluate(() => document.querySelector('.pagedjs_pages .pm.own') !== null));
+  const top = () => p.evaluate(([aid, m]) => { const x = document.querySelector(`#pa-${aid}`); const map = document.querySelector(`#pm-${m}`); return { inArticle: !!x?.contains(map), afterTitle: x?.querySelector('.pa-head')?.nextElementSibling === map, page: !!document.querySelector('.pagedjs_pages section.pm') }; }, [ids['Varenhold'], mid]);
+  let t = await top();
+  check('a map attached to an article sits at its top, under its title', t.inArticle && t.afterTitle && !t.page, t);
+  await p.click('.bk-row [data-open="maps"]');
+  await p.selectOption(`[data-place="${mid}"]`, 'column');
+  await settled();
+  t = await top();
+  check('…or in one of its columns', t.inArticle && !t.page && await p.evaluate(() => !!document.querySelector('.pagedjs_pages .pa-map.in-col')) && (await book()).place?.[mid] === 'column', t);
+  await p.selectOption(`[data-place="${mid}"]`, 'page');
+  await settled();
+  o = await order();
+  check('…or, given a page of its own, comes right after it', o[o.indexOf(`pa:pa-${ids['Varenhold']}`) + 1] === `pm:pm-${mid}` && await p.evaluate(() => !!document.querySelector('.pagedjs_pages .pm.own')), o);
+  await store(p, async (s, [w, id]) => { await s.save('articles', { ...s.article(id), mapId: null }); }, [wid, ids['Varenhold']]);
+  await go(p, `#/w/${wid}`);
+  await go(p, `#/w/${wid}/book`);
+  await settled();
+  check('maps in the appendix have a page of their own', await p.evaluate(() => !!document.querySelector('.pagedjs_pages .pm.own')));
   await p.click('.bk-row [data-open="maps"]');
   await p.click(`[data-own="${mid}"]`);
   await settled();

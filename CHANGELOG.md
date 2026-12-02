@@ -1,5 +1,10 @@
 # What's new
 
+## 1.77.0
+
+- **A shorter contents page:** a PDF's contents now lists where each template starts (Characters, Locations, Organizations…), with the timeline and the appendix, instead of every article. Each article is still in the index at the back.
+- **A map at the top of its article:** a map attached to an article now sits at the top of that article in the PDF, across both columns, with the article's two columns carrying on underneath. Under **Maps**, choose **In one column** to shrink it into one column of the article instead, or **On its own page** to put it on a page of its own after the article.
+
 ## 1.76.0 · 2 December 2026
 
 - **Shorter articles share pages in a PDF:** articles now follow one another instead of each starting a new page, so short ones no longer leave mostly-empty pages. Give an important article a page of its own with the page button beside it in the list (it starts a new page and nothing else shares it), or tick **Every article on a page of its own**. Maps keep a page of their own unless you mark one to share.

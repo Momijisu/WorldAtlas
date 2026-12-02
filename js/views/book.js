@@ -6,7 +6,7 @@ import * as store from '../store.js';
 import { TYPES } from '../store.js';
 import { parentOf } from '../templates.js';
 import {
-  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS, ownPage,
+  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS, ownPage, contents, PLACES, placeOf,
 } from '../book.js';
 import { versionsOf } from '../versions.js';
 import { $, esc } from '../util.js';
@@ -67,10 +67,13 @@ export function viewBook(wid, { only = null } = {}) {
   }
 
   // Own page: starts a new page, and nothing else shares it.
+  // A map attached to an article in the book goes with it: where is chosen instead.
+  const attachedTo = () => { const c = contents(wid, s); return new Map([...c.withArticle].map(([aid, ms]) => [ms[0].id, store.article(aid)])); };
   const ownBtn = (x, isMap = false) => {
     const on = ownPage(s, x, isMap);
     return `<button type="button" class="bk-own${on ? ' on' : ''}" data-own="${esc(x.id)}" data-map="${isMap ? 1 : ''}" aria-pressed="${on}" title="${on ? 'Has a page of its own. Click to let it share a page.' : 'Shares a page with what’s around it. Click to give it a page of its own.'}" aria-label="Page of its own: ${esc(x.title || x.name)}">${icon('file-text')}</button>`;
   };
+  const placeSel = (m, at) => `<select class="bk-place small" data-place="${esc(m.id)}" title="Attached to “${esc(at.title)}”" aria-label="Where “${esc(m.name)}” goes in “${esc(at.title)}”">${Object.entries(PLACES).map(([k, l]) => `<option value="${k}" ${placeOf(s, m) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
   function articleRow(a) {
     const on = included(s, a);
@@ -99,6 +102,7 @@ export function viewBook(wid, { only = null } = {}) {
     const cats = categories(wid);
     const all = cats.flatMap((c) => c.articles);
     const maps = store.mapsOf(wid).sort((x, y) => x.name.localeCompare(y.name));
+    const at = attachedTo();
     const tags = [...new Set(all.flatMap((a) => a.tags || []))].sort((x, y) => x.localeCompare(y));
     const anyVersions = (single ? [single] : all).some((a) => versionsOf(a));
     const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'index', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'ownPages'];
@@ -108,7 +112,8 @@ export function viewBook(wid, { only = null } = {}) {
       : `<div class="bk-sec"><div class="field-label">Articles <small>${all.filter((a) => included(s, a)).length} of ${all.length}</small></div>
         <ul class="bk-tree">
           ${maps.length ? `<li><div class="bk-row${s.parts.maps ? '' : ' off'}">${car('maps', open.has('maps'), 'Maps')}<label>${cb('maps', s.parts.maps && maps.some((m) => !s.skipMaps.includes(m.id)))}<span class="ti">${icon('map-trifold')}</span><span class="t">Maps</span></label><span class="n">${maps.length}</span></div>
-            ${open.has('maps') ? `<ul>${maps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? ownBtn(m, true) : ''}</div></li>`).join('')}</ul>` : ''}</li>` : ''}
+            ${open.has('maps') ? `<ul>${maps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? (at.get(m.id) ? placeSel(m, at.get(m.id)) : ownBtn(m, true)) : ''}</div>
+              ${s.parts.maps && !s.skipMaps.includes(m.id) && at.get(m.id) ? `<div class="bk-attached">${icon('link-simple')} In “${esc(at.get(m.id).title)}”</div>` : ''}</li>`).join('')}</ul>` : ''}</li>` : ''}
           ${cats.map(catHTML).join('')}
         </ul>
         <div class="actions left" style="margin-top:.5rem">
@@ -147,6 +152,10 @@ export function viewBook(wid, { only = null } = {}) {
 
   side.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.dataset.place) {
+      if (el.value === 'top') delete s.place[el.dataset.place]; else s.place[el.dataset.place] = el.value;
+      return changed();
+    }
     if (el.id === 'bkTag') {
       const tag = el.value;
       if (!tag) return;
