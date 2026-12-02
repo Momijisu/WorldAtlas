@@ -1,6 +1,6 @@
 # What's new
 
-## 1.75.0
+## 1.75.0 · 1 December 2026
 
 - **Save your world as a PDF:** **Export PDF** on the world overview opens the Book page. Choose what goes in by template, by tag or one article at a time, and leave out headings you don't want, either for one article or for every article of a template ("Plot hooks" in every character, say). The pages show beside your choices as you go. Add a cover, a contents list with page numbers, your maps with their keys, and a timeline. Pick a look: **Fantasy book** (two columns on parchment, like a game book; untick **Parchment texture** for plain pages that use less ink), **Ink-friendly**, or **As in the app**, on Letter or A4 pages. **Save PDF** opens your browser's print window: choose *Save as PDF*. Links between articles jump to their page in the PDF. What you chose is saved with the world for next time. Everything happens on your device, offline too.
 - **Secrets stay out:** Secrets & GM notes are left out of every PDF unless you tick them for that PDF, so a copy for your players is safe by default.
