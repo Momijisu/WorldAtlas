@@ -1,6 +1,6 @@
 # What's new
 
-## 1.77.0
+## 1.77.0 · 2 December 2026
 
 - **A shorter contents page:** a PDF's contents now lists where each template starts (Characters, Locations, Organizations…), with the timeline and the appendix, instead of every article. Each article is still in the index at the back.
 - **A map at the top of its article:** a map attached to an article now sits at the top of that article in the PDF, across both columns, with the article's two columns carrying on underneath. Under **Maps**, choose **In one column** to shrink it into one column of the article instead, or **On its own page** to put it on a page of its own after the article.
