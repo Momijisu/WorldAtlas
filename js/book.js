@@ -25,18 +25,19 @@ import { render, renderInline, spaceHeadings, plain } from './markdown.js';
 import { calendarOf, articleDateText, sortKey } from './calendar.js';
 import { relationsOf, REL_TYPES, fieldsWithRelations } from './relations.js';
 import { versionsOf, versionView } from './versions.js';
-import { itemTitle, linkedArticle, pinNumbers } from './views/maps.js';
+import { itemTitle, linkedArticle, pinNumbers, layersOf, layerName, MARKER_SHAPES, MARKER_STYLES } from './views/maps.js';
+import { centroid } from './mapview.js';
 import { esc } from './util.js';
 import { icon } from './icons.js';
 
 // The looks a book can have. Each is a stylesheet in css/print/, on top of
 // css/print/base.css; a look of your own would be one more entry.
 export const LOOKS = {
-  tome: { label: 'Fantasy book', css: 'css/print/tome.css', page: 'letter', texture: 'Parchment texture' },
+  tome: { label: 'Fantasy book', css: 'css/print/tome.css', page: 'a4', texture: 'Parchment texture' },
   ink: { label: 'Ink-friendly', css: 'css/print/ink.css', page: 'a4' },
   app: { label: 'As in the app', css: 'css/print/app.css', page: 'a4' },
 };
-export const PAGES = { letter: 'Letter', a4: 'A4' };
+export const PAGES = { a4: 'A4', letter: 'Letter' };
 export const PARTS = { cover: 'Cover', toc: 'Contents', maps: 'Maps and keys', timeline: 'Timeline', index: 'Index', pictures: 'Pictures', rels: 'Relationships', versions: 'Every version', ownPages: 'Every article on a page of its own' };
 const PART_DEFAULTS = { cover: true, toc: true, maps: true, timeline: false, index: true, pictures: true, rels: true, versions: false, ownPages: false };
 
@@ -180,12 +181,17 @@ function articleHTML(wid, art, s, cal, gm, topMaps = '') {
   const body = (src) => (src?.trim() ? `<div class="prose">${render(dropSections(src, drop), wid)}</div>` : '');
   const rels = s.parts.rels ? relationsOf(art, { named: true }) : [];
   const others = s.parts.versions && vers ? vers.filter((v) => v !== version) : [];
-  return `<section class="pa${ownPage(s, art) ? ' own' : ''}" id="${ID(art)}">
-    <header class="pa-head">${nameTag(wid)}<div class="pa-type">${esc(t.label)}${vers ? ` · ${esc(version.name || '')}` : ''}</div><h1>${esc(a.title)}</h1>
+  const box = infobox(wid, a, s, cal);
+  const lead = a.summary ? `<p class="lead">${renderInline(a.summary, wid)}</p>` : '';
+  // The title is kept with what follows it (a map at the top, the infobox, or
+  // else the summary), so it never ends a column or page on its own.
+  // The article's link target is its opening, not the section: if the opening
+  // moves on to the next page, links and page numbers follow it there.
+  return `<section class="pa${ownPage(s, art) ? ' own' : ''}">
+    <div class="pa-open${/class="pa-map"/.test(topMaps) ? ' wide' : ''}" id="${ID(art)}"><header class="pa-head">${nameTag(wid)}<div class="pa-type">${esc(t.label)}${vers ? ` · ${esc(version.name || '')}` : ''}</div><h1>${esc(a.title)}</h1>
       ${a.aliases?.length ? `<div class="pa-aka">Also known as ${a.aliases.map((x) => `<b>${esc(x)}</b>`).join(', ')}</div>` : ''}</header>
-    ${topMaps}
-    ${infobox(wid, a, s, cal)}
-    ${a.summary ? `<p class="lead">${renderInline(a.summary, wid)}</p>` : ''}
+    ${topMaps || box || lead}</div>
+    ${topMaps ? box + lead : box ? lead : ''}
     ${body(a.body)}
     ${others.map((v) => {
       const { shown } = versionView(art, v.id);
@@ -197,26 +203,36 @@ function articleHTML(wid, art, s, cal, gm, topMaps = '') {
   </section>`;
 }
 
-// A map on its own page: its picture with numbered places and outlined
-// regions drawn over it (not hidden ones: the picture already names them),
-// then the key.
+// A map as the map page shows it: its picture with the places and regions drawn
+// over it in the map's own marker shape, style and colours (the app's own
+// marker classes, from css/maps.css), names on the picture where the map shows
+// names, then its key grouped as on the map page. Hidden places and regions
+// aren't drawn (the picture names them already) but stay in the key.
 // top: in the article it's attached to, under its title: 'top' across the
 // columns, 'column' in one of them.
 function mapHTML(wid, m, s, label, { attached = false, top = null } = {}) {
+  const numbered = m.pinStyle === 'numbers';
   const nums = pinNumbers(m);
   const pins = m.pins || [];
   const regions = (m.regions || []).filter((r) => r.points?.length > 2);
+  const shape = Object.hasOwn(MARKER_SHAPES, m.pinShape) ? m.pinShape : 'pin';
+  const finish = Object.hasOwn(MARKER_STYLES, m.pinFinish) ? m.pinFinish : 'colour';
+  const at = (x, y) => `left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
   const name = (it) => {
     const a = linkedArticle(wid, it);
     return a ? `<a href="#/w/${wid}/a/${a.id}">${esc(itemTitle(it) || a.title)}</a>` : esc(itemTitle(it) || 'Untitled');
   };
+  const mark = (p) => (numbered ? `<b>${nums.get(p.id)}</b>` : icon(p.icon || 'map-pin'));
+  const groups = layersOf(m).map((l) => ({
+    l, items: [...pins.filter((p) => (p.layer || '') === l).map((it) => ({ it, kind: 'pin' })), ...regions.filter((r) => (r.layer || '') === l).map((it) => ({ it, kind: 'region' }))],
+  })).filter((g) => g.items.length);
   return `${top ? `<div class="pa-map${top === 'column' ? ' in-col' : ''}" id="${MID(m)}"><div class="pm-top">` : `<section class="pm${attached || ownPage(s, m, true) ? ' own' : ''}" id="${MID(m)}">${nameTag(wid)}<div class="pm-top"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1>`}
-    <div class="pm-img"><img data-img="${esc(m.image)}" alt="">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions.filter((r) => !r.hide).map((r) => `<polygon points="${r.points.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`).join(' ')}" style="--c:${esc(r.color || '#9b2f1e')}"/>`).join('')}</svg>
-      ${pins.filter((p) => !p.hide).map((p) => `<span class="pm-pin" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%">${nums.get(p.id)}</span>`).join('')}</div></div>
-    ${pins.length || regions.length ? `<ul class="pm-key">
-      ${pins.map((p) => `<li><b class="pm-n${p.hide ? ' on-map' : ''}">${p.hide ? '' : nums.get(p.id)}</b>${name(p)}</li>`).join('')}
-      ${regions.map((r) => `<li><b class="pm-sw" style="--c:${esc(r.color || '#9b2f1e')}"></b>${name(r)}</li>`).join('')}</ul>` : ''}
+    <div class="pm-img map-box"${shape === 'pin' ? '' : ` data-shape="${shape}"`}${finish === 'colour' ? '' : ` data-finish="${finish}"`}><img data-img="${esc(m.image)}" alt="">
+      <svg class="map-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions.filter((r) => !r.hide).map((r) => `<polygon class="region region-${['outline', 'hidden'].includes(r.fill) ? r.fill : 'solid'}" points="${r.points.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`).join(' ')}" style="--rc:${esc(r.color || '#c4a46a')}"/>`).join('')}</svg>
+      <div class="map-labels">${regions.filter((r) => !r.hide && itemTitle(r)).map((r) => { const [x, y] = centroid(r.points); return `<div class="region-label" style="${at(x, y)}">${esc(itemTitle(r))}</div>`; }).join('')}</div>
+      <div class="map-pins">${pins.filter((p) => !p.hide).map((p) => `<span class="pin${numbered ? ' numbered' : ''}" style="${at(p.x, p.y)};--pin:${esc(p.color || '#c4553b')}"><span class="pin-badge"><span class="mk-fill"></span>${mark(p)}</span>${!numbered && itemTitle(p) ? `<span class="pin-label">${esc(itemTitle(p))}</span>` : ''}</span>`).join('')}</div></div></div>
+    ${groups.length ? `<div class="pm-key">${groups.map((g) => `<div class="pm-group">${groups.length > 1 ? `<div class="pm-gname">${esc(layerName(g.l))}</div>` : ''}<ul>
+      ${g.items.map(({ it, kind }) => `<li><span class="key-num${kind === 'region' ? ' region' : ''}${it.hide ? ' off' : ''}" style="--pin:${esc(it.color || (kind === 'region' ? '#c4a46a' : '#c4553b'))}">${kind === 'region' ? icon('polygon') : mark(it)}</span><span>${name(it)}</span></li>`).join('')}</ul></div>`).join('')}</div>` : ''}
   ${top ? '</div>' : '</section>'}`;
 }
 
@@ -225,6 +241,27 @@ function timelineHTML(wid, articles, cal) {
   if (!dated.length) return '';
   return `<section class="ptl" id="p-timeline">${nameTag(wid)}<h1>Timeline</h1>
     <dl>${dated.map((a) => `<dt>${esc(articleDateText(cal, a))}</dt><dd><a href="#/w/${wid}/a/${a.id}">${esc(a.title)}</a>${a.summary ? ` <span>${esc(plain(a.summary, 140))}</span>` : ''}</dd>`).join('')}</dl></section>`;
+}
+
+// The articles in order. Those that share pages are set one after another in
+// one flow (.pa-run), so a look with columns runs them on through its columns
+// like a book; one with a page of its own, one with a map across its top (or a
+// single article's PDF) stands alone, and so does a map on a page of its own
+// after its article.
+function articlesHTML(wid, articles, s, cal, gm, withArticle, single) {
+  let out = '', run = '';
+  const end = () => { if (run) out += `<div class="pa-run">${run}</div>`; run = ''; };
+  for (const a of articles) {
+    const own = (withArticle.get(a.id) || []).filter((m) => placeOf(s, m) === 'page');
+    const top = (withArticle.get(a.id) || []).filter((m) => !own.includes(m));
+    const html = articleHTML(wid, a, s, cal, gm, top.map((m) => mapHTML(wid, m, s, '', { top: placeOf(s, m) })).join(''));
+    // A map across the top of an article spans both columns, which it can't do
+    // from partway down a column: that article stands alone (sharing the page).
+    if (single || ownPage(s, a) || top.some((m) => placeOf(s, m) === 'top')) { end(); out += html; } else run += html;
+    if (own.length) { end(); out += own.map((m) => mapHTML(wid, m, s, 'Map', { attached: true })).join(''); }
+  }
+  end();
+  return out;
 }
 
 // The index at the back: every article (under its title and each other name)
@@ -275,12 +312,7 @@ export async function buildBook(wid, s, { only = null, gm = false } = {}) {
         ${tl ? entry('p-timeline', 'Timeline') : ''}</ol>
       ${appendix.length || ix ? `<h3>Appendix</h3><ol>${appendix.length ? entry(MID(appendix[0]), 'Maps') : ''}${ix ? entry('p-index', 'Index') : ''}</ol>` : ''}
     </section>` : ''}
-    ${articles.map((a) => {
-      const own = (withArticle.get(a.id) || []).filter((m) => placeOf(s, m) === 'page');
-      const top = (withArticle.get(a.id) || []).filter((m) => !own.includes(m));
-      return articleHTML(wid, a, s, cal, gm, top.map((m) => mapHTML(wid, m, s, '', { top: placeOf(s, m) })).join(''))
-        + own.map((m) => mapHTML(wid, m, s, 'Map', { attached: true })).join('');
-    }).join('')}
+    ${articlesHTML(wid, articles, s, cal, gm, withArticle, single)}
     ${tl}
     ${appendix.map((m) => mapHTML(wid, m, s, 'Appendix · Map')).join('')}
     ${ix}`;
@@ -300,6 +332,16 @@ export async function buildBook(wid, s, { only = null, gm = false } = {}) {
     l.removeAttribute('data-create');
   }
   for (const d of root.querySelectorAll('details')) d.open = true;
+  // A heading is kept with the paragraph (or list, table…) after it: Paged.js
+  // doesn't keep them together inside columns by itself.
+  for (const h of root.querySelectorAll('.pa .prose > :is(h1, h2, h3, h4, h5, h6)')) {
+    const next = h.nextElementSibling;
+    if (!next || /^H\d$/.test(next.tagName)) continue;
+    const keep = document.createElement('div');
+    keep.className = 'keep';
+    h.before(keep);
+    keep.append(h, next);
+  }
   // Reading tools (search, roll, dice buttons) have no place on paper.
   for (const el of root.querySelectorAll('.wa-table-bar, .wa-roll-result, .roll-btn, .dice-out, .excerpt-source svg')) el.remove();
   for (const b of root.querySelectorAll('button')) b.replaceWith(Object.assign(document.createElement('span'), { className: b.className, innerHTML: b.innerHTML }));

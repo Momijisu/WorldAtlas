@@ -20,12 +20,38 @@ function loadPaged() {
   paged ||= new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = 'vendor/paged.min.js';
-    s.onload = resolve;
+    s.onload = () => { keepTogether(window.PagedModule); resolve(); };
     s.onerror = () => { paged = null; reject(new Error('the page layout library didn’t load')); };
     document.head.append(s);
   });
   return paged;
 }
+// Blocks a page mustn't split: an article's opening (its title with the
+// infobox, map or summary under it) and a heading with what follows it
+// (.pa-open, .keep in js/book.js). Paged.js keeps an element whole only when
+// that element itself overflows, not something inside it, so when the break
+// would fall inside one of these, it's moved to before the whole block, unless
+// the block already starts at the top of the page or a column (moving it
+// there would gain nothing).
+function keepTogether(P) {
+  P.registerHandlers(class extends P.Handler {
+    onOverflow(range, rendered, bounds) {
+      if (!range) return undefined;
+      const c = range.startContainer;
+      const node = c.nodeType === 1 ? c.childNodes[range.startOffset] || c : c;
+      const block = (node.nodeType === 1 ? node : node.parentElement)?.closest?.('.pa-open, .keep');
+      if (!block || !rendered.contains(block)) return undefined;
+      const top = block.getBoundingClientRect().top;
+      const col = block.closest('.pa-run, .pa');
+      const atTop = top <= bounds.top + 2 || (col && [...col.querySelectorAll('.pa-open, .keep')].some((b) => b !== block && b.getBoundingClientRect().top > top + 2 && b.getBoundingClientRect().left < block.getBoundingClientRect().left - 2));
+      if (atTop) return undefined;
+      const r = document.createRange();
+      r.selectNode(block);
+      return r;
+    }
+  });
+}
+
 const pagedStyles = () => [...document.querySelectorAll('style[data-pagedjs-inserted-styles]')];
 
 export function viewBook(wid, { only = null } = {}) {
@@ -232,8 +258,13 @@ export function viewBook(wid, { only = null } = {}) {
       const old = pagedStyles();
       const out = document.createElement('div');
       out.className = `bk-render look-${s.look}${s.texture ? '' : ' no-texture'}`;
-      out.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden';
-      pagesBox.append(out);
+      // Laid out out of sight at the top left of the window, not off-screen:
+      // Paged.js reads a hidden element's empty box as sitting at 0,0, which
+      // it would take for overflow if the pages were off to the left.
+      const stage = document.createElement('div');
+      stage.className = 'bk-stage';
+      stage.append(out);
+      pagesBox.append(stage);
       // Paged.js lays out what's inside the element it's given; the book's own
       // element (its look's classes) then repeats on every page.
       const content = document.createElement('div');
@@ -243,7 +274,6 @@ export function viewBook(wid, { only = null } = {}) {
       // Laid out: stop Paged.js re-checking pages when the preview shrinks them.
       for (const pg of flow.pages || []) { pg.listening = false; pg.removeListeners?.(); }
       if (!pagesBox.isConnected) return;
-      out.style.cssText = '';
       out.classList.add('ready');
       pagesBox.replaceChildren(out);
       $('#bkCount').innerHTML = `${icon('book-open-text')} ${flow.total} page${flow.total === 1 ? '' : 's'}`;

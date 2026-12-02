@@ -25,7 +25,15 @@ run('book: export a PDF', async ({ newPage }) => {
   await p.click('.hero a[href$="/book"]');
   await settled();
   const pages = await p.$$eval('.pagedjs_page', (l) => l.length);
-  check('the Book page lays out the whole world as pages', pages > 20, pages);
+  check('the Book page lays out the whole world as pages', pages > 10, pages);
+  check('pages are A4 unless Letter is chosen', await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pagedjs-width').trim()) === '210mm');
+  const flow = await p.evaluate(() => {
+    const run = document.querySelector('.pagedjs_pages .pa-run');
+    return { arts: run?.querySelectorAll('.pa-head').length, cols: run && getComputedStyle(run).columnCount, heads: [...document.querySelectorAll('.pagedjs_pages .pa-run .pa-head')].every((h) => getComputedStyle(h).columnSpan === 'none') };
+  });
+  check('articles sharing pages run on through the Fantasy book’s two columns, titles in a column', flow.arts > 1 && flow.cols === '2' && flow.heads, flow);
+  const nums = await p.evaluate(() => [...document.querySelectorAll('.pagedjs_page')].slice(1).every((pg) => /counter\(page\)/.test(getComputedStyle(pg.querySelector(pg.classList.contains('pagedjs_left_page') ? '.pagedjs_margin-bottom-left .pagedjs_margin-content' : '.pagedjs_margin-bottom-right .pagedjs_margin-content'), '::after').content)));
+  check('every page but the cover has its number in the outer corner', nums);
   check('it has a cover and a contents list', await p.$('.pagedjs_page .pc') !== null && (await text()).includes('Contents'));
   const num = await p.evaluate(() => {
     const a = [...document.querySelectorAll('.pt li a')].find((x) => x.textContent.includes('Characters'));
@@ -95,8 +103,16 @@ run('book: export a PDF', async ({ newPage }) => {
   await store(p, async (s, w) => { const m = s.mapsOf(w)[0]; await s.save('maps', { ...m, pins: m.pins.map((x, i) => (i === 0 ? { ...x, hide: true } : x)) }); }, wid);
   await go(p, `#/w/${wid}/book`);
   await settled();
-  const map = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pagedjs_pages .pm-pin').length, key: document.querySelectorAll('.pagedjs_pages .pm-key li').length }));
+  const map = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pagedjs_pages .pm-img .pin').length, key: document.querySelectorAll('.pagedjs_pages .pm-key li').length }));
   check('a hidden pin isn’t drawn on the map, but is in its key', map.drawn === 3 && map.key === 6, map);
+  const look = await p.evaluate(() => {
+    const box = document.querySelector('.pagedjs_pages .pm-img.map-box');
+    const pages = new Set([...document.querySelectorAll('.pagedjs_pages .pm-img .pin, .pagedjs_pages .pm-key')].map((x) => x.closest('.pagedjs_page').dataset.pageNumber));
+    return { numbered: !!box?.querySelector('.pin.numbered .pin-badge b'), regions: box?.querySelectorAll('.region').length, labels: box?.querySelectorAll('.region-label').length, groups: [...document.querySelectorAll('.pagedjs_pages .pm-gname')].map((g) => g.textContent), onePage: pages.size === 1 };
+  });
+  check('the map is drawn as on the map page: its own markers, region fills and names', look.numbered && look.regions === 2 && look.labels === 2, look);
+  check('its key is grouped as on the map page', look.groups.join() === 'Locations,Settlements', look.groups);
+  check('the map, its markers and its key stay on one page', look.onePage);
 
   // ---- pages shared, or of their own
   const pageOf = (sel) => p.evaluate((q) => { const el = document.querySelector(q); return [...document.querySelectorAll('.pagedjs_page')].indexOf(el?.closest('.pagedjs_page')); }, sel);
@@ -116,7 +132,7 @@ run('book: export a PDF', async ({ newPage }) => {
   await settled();
 
   // ---- maps: at the back, or after the article they're attached to
-  const order = () => p.evaluate(() => [...document.querySelectorAll('.pagedjs_pages section.pa, .pagedjs_pages section.pm, .pagedjs_pages section.pix')].filter((x) => x.id).map((x) => x.className.split(' ')[0] + ':' + x.id));
+  const order = () => p.evaluate(() => [...document.querySelectorAll('.pagedjs_pages section.pa, .pagedjs_pages section.pm, .pagedjs_pages section.pix')].map((x) => [x, x.id || x.querySelector(':scope > .pa-open')?.id]).filter(([, id]) => id).map(([x, id]) => x.className.split(' ')[0] + ':' + id));
   let o = await order();
   check('a map attached to no article goes in the appendix, before the index', o.at(-2).startsWith('pm:') && o.at(-1) === 'pix:p-index' && (await p.textContent('.pagedjs_pages .pm .pa-type')).includes('Appendix'), o.slice(-3));
   const mid = await store(p, async (s, [w, id]) => { const m = s.mapsOf(w)[0]; await s.save('articles', { ...s.article(id), mapId: m.id }); return m.id; }, [wid, ids['Varenhold']]);
@@ -127,6 +143,11 @@ run('book: export a PDF', async ({ newPage }) => {
   const top = () => p.evaluate(([aid, m]) => { const x = document.querySelector(`#pa-${aid}`); const map = document.querySelector(`#pm-${m}`); return { inArticle: !!x?.contains(map), afterTitle: x?.querySelector('.pa-head')?.nextElementSibling === map, page: !!document.querySelector('.pagedjs_pages section.pm') }; }, [ids['Varenhold'], mid]);
   let t = await top();
   check('a map attached to an article sits at its top, under its title', t.inArticle && t.afterTitle && !t.page, t);
+  check('an article’s page number is the page its title is on', await p.evaluate((aid) => {
+    const a = [...document.querySelectorAll('.pagedjs_pages .pix li a')].find((x) => x.getAttribute('href') === '#pa-' + aid);
+    const title = document.getElementById('pa-' + aid);
+    return !!a && title.querySelector('.pa-head h1') && /counter\(target-counter-/.test(getComputedStyle(a, '::after').content);
+  }, ids['Varenhold']));
   await p.click('.bk-row [data-open="maps"]');
   await p.selectOption(`[data-place="${mid}"]`, 'column');
   await settled();

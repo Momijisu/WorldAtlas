@@ -1,11 +1,12 @@
 /* Fantasy book: two columns on parchment, with the app's own fonts, parchment
    and borders. On top of base.css. */
 @page { margin: 1.4cm 1.9cm 1.7cm; }
+/* Page numbers in the outer corners, the world's name beside them on right-hand pages. */
 @page :right {
-  @bottom-left { content: string(world); font: 500 7pt "Alegreya Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #C9AD6A; }
-  @bottom-right { content: counter(page); font: 700 9pt "Alegreya Sans", sans-serif; color: #C9AD6A; } }
+  @bottom-left { content: string(world); font: 700 8pt "Alegreya Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8a6a35; }
+  @bottom-right { content: counter(page); font: 700 12pt "Alegreya Sans", sans-serif; color: #58180D; } }
 @page :left {
-  @bottom-left { content: counter(page); font: 700 9pt "Alegreya Sans", sans-serif; color: #C9AD6A; } }
+  @bottom-left { content: counter(page); font: 700 12pt "Alegreya Sans", sans-serif; color: #58180D; } }
 
 .book.look-tome { --paper: #EEE5CE; --ink: #000; --ink2: #2b2116; --soft: #766649; --line: #C0AD6A; --accent: #58180D; --gold: #C0AD6A; --tint: #FAF7EA; --pin: #58180D;
   --head: "Alegreya Sans", sans-serif; --body: "Alegreya", serif; --side: "Alegreya Sans", sans-serif;
@@ -44,6 +45,17 @@
 .look-tome .pa .prose > p:first-child::first-letter { float: left; font: 700 40pt/.8 "Cormorant Garamond", serif; margin: .02em .06em 0 0; padding: 0; color: #58180D; }
 .look-tome .prose li::marker { color: #000; }
 .look-tome .prose blockquote { font: italic 9.6pt/1.3 var(--body); color: #2b2116; border-left: 0; padding: 0 1em; }
+
+/* Articles sharing pages flow on through one pair of columns: each title,
+   relationships and statblock sits in a column, as in a game book. */
+.look-tome .pa-run { columns: 2; column-gap: .9cm; }
+.look-tome .pa-run .pa { columns: auto; margin-top: 7mm; }
+.look-tome .pa-run .pa:first-child { margin-top: 0; }
+.look-tome .pa-run .pa-head, .look-tome .pa-run .pa-rels, .look-tome .pa-run .statblock { column-span: none; }
+.look-tome .pa-run .pa-head h1 { font-size: 19pt; }
+.look-tome .pa-run .pa-rels { margin-top: 3mm; }
+.look-tome .pa-run .statblock.two .sb-cols { grid-template-columns: minmax(0, 1fr); }
+.look-tome .pa-run .statblock .sb-abilities { gap: .4rem; }
 
 /* the infobox as a descriptive box at the top of the first column */
 .look-tome .pa-map.in-col { float: none; width: auto; margin: 1.8mm 0 5mm; }

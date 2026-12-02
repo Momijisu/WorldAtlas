@@ -93,15 +93,21 @@
 .pa-map.in-col { column-span: none; float: left; width: 50%; margin: 0 6mm 4mm 0; break-inside: avoid; }
 .pa-map.in-col .pm-img img { max-height: 90mm; }
 .pa-map.in-col .pm-key { columns: 2; column-gap: 4mm; font-size: 8pt; }
-.pm-img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.pm-img polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke: var(--c); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-dasharray: 4 3; }
-.pm-pin { position: absolute; transform: translate(-50%, -50%); min-width: 5mm; height: 5mm; padding: 0 1mm; box-sizing: border-box; border-radius: 99px; background: var(--pin); color: #fff;
-  font: 700 7pt/5mm var(--side); text-align: center; border: .7pt solid #fff; box-shadow: 0 .4mm 1mm rgba(0,0,0,.35); }
-.pm-key { list-style: none; columns: 3; column-gap: 7mm; margin: 5mm 0 0; padding: 0; font: 9.5pt/1.5 var(--body); }
-.pm-key li { break-inside: avoid; display: flex; gap: 2mm; align-items: baseline; }
-.pm-n { min-width: 4.5mm; color: var(--accent); font: 700 8.5pt var(--side); text-align: right; }
-.pm-n.on-map::before { content: "·"; }
-.pm-sw { width: 3mm; height: 3mm; flex: none; align-self: center; border: 1pt dashed var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+/* The places and regions are drawn with the map page's own marker classes
+   (css/maps.css: .pin, .region, .region-label); here they're fitted to paper. */
+.pm-img.map-box { position: relative; inset: auto; overflow: visible; cursor: auto; user-select: auto; --inv: .72; }
+.pa-map.in-col .pm-img.map-box { --inv: .6; }
+.pm-img .region { vector-effect: non-scaling-stroke; }
+.pm-img .pin { pointer-events: none; }
+/* the key, grouped as on the map page */
+.pm-key { columns: 3; column-gap: 7mm; margin: 5mm 0 0; font: 9.5pt/1.45 var(--body); }
+.pm-group { break-inside: avoid-column; margin-bottom: 2.5mm; }
+.pm-gname { font: 500 6.8pt var(--side); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); padding-bottom: .8mm; margin-bottom: 1mm; border-bottom: .5pt solid var(--line); break-after: avoid; }
+.pm-group ul { list-style: none; margin: 0; padding: 0; }
+.pm-group li { display: flex; align-items: center; gap: 2mm; break-inside: avoid; padding: .35mm 0; }
+.pm-key .key-num { min-width: 4.6mm; height: 4.6mm; padding: 0 .8mm; box-sizing: border-box; font: 700 6.4pt/1 var(--side); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pm-key .key-num .i { width: 2.8mm; height: 2.8mm; }
+.pm-key .key-num.off { background: none; color: var(--pin); box-shadow: inset 0 0 0 .7pt var(--pin); }
 
 /* timeline */
 .ptl { break-before: page; }
@@ -115,8 +121,15 @@
    having its own page starts a new page, and so does whatever follows it. */
 .pa, .pm { break-before: auto; margin-top: 11mm; }
 .pa-head { break-after: avoid; break-inside: avoid; }
+.pa-open, .book .keep { break-inside: avoid; }
+/* an opening with a map across the top spans the columns, title and all */
+.pa-open.wide { column-span: all; }
 .pm-top { break-inside: avoid; }
 .pa.own, .pm.own, .own + .pa, .own + .pm, .pt + .pa, .pt + .pm, .pc + .pa { break-before: page; margin-top: 0; }
+/* Articles sharing pages run on in one flow, each after the last. */
+.pa-run { break-before: auto; margin-top: 11mm; }
+.own + .pa-run, .pt + .pa-run, .pc + .pa-run { break-before: page; margin-top: 0; }
+.pa-run > .pa:first-child { margin-top: 0; }
 
 /* index */
 .pix { break-before: page; }

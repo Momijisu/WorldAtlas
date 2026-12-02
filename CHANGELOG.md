@@ -1,5 +1,12 @@
 # What's new
 
+## 1.78.0
+
+- **Articles flow on through the columns:** in the Fantasy book look, articles that share pages now run on one after another through the two columns, like a game book, instead of each sitting in its own pair of columns with gaps beside short ones. A title is never left at the bottom of a column or page without its article, and a heading stays with the text under it.
+- **Maps look as they do on the map page:** a PDF's maps now have the map's own markers (their shape and style, and each place's colour or icon), its regions' colours and names, and a key grouped as on the map page. A map and its key stay on one page.
+- **Easier to find page numbers:** they're larger and darker, in the outer corner of each page.
+- **A4 to start with:** a new PDF uses A4 pages; Letter is still one click away.
+
 ## 1.77.0 · 2 December 2026
 
 - **A shorter contents page:** a PDF's contents now lists where each template starts (Characters, Locations, Organizations…), with the timeline and the appendix, instead of every article. Each article is still in the index at the back.

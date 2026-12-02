@@ -46,7 +46,7 @@ export const linkedArticle = (wid, it) => store.article(it.articleId) || (it.lab
 // A layer is a template key (pins for Settlements, Characters…), a name the
 // user made up, or '' for General.
 const isTemplateLayer = (l) => !!l && Object.hasOwn(TYPES, l);
-const layerName = (l) => (isTemplateLayer(l) ? TYPES[l].plural : l || 'General');
+export const layerName = (l) => (isTemplateLayer(l) ? TYPES[l].plural : l || 'General');
 
 // Layers typed by hand before layers were templates ("Settlements",
 // "character") become the matching template layer. Returns null if none change.
@@ -65,7 +65,7 @@ function templateLayers(m) {
 
 // A map's layers: in the order arranged in its key (map.layerOrder, which also
 // keeps empty groups), then any others, General first and the rest A–Z.
-function layersOf(m) {
+export function layersOf(m) {
   const names = new Set();
   for (const it of [...(m.pins || []), ...(m.regions || [])]) names.add(it.layer || '');
   const ordered = [...new Set(m.layerOrder || [])].filter((l) => names.has(l) || (l && !isTemplateLayer(l)));

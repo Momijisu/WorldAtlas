@@ -7,6 +7,22 @@ import { esc } from './util.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
+// The middle of a region (by area), where its name goes.
+export function centroid(points) {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[(i + 1) % points.length];
+    const f = x0 * y1 - x1 * y0;
+    a += f; cx += (x0 + x1) * f; cy += (y0 + y1) * f;
+  }
+  if (Math.abs(a) < 1e-9) {
+    const n = points.length || 1;
+    return [points.reduce((t, p) => t + p[0], 0) / n, points.reduce((t, p) => t + p[1], 0) / n];
+  }
+  return [cx / (3 * a), cy / (3 * a)];
+}
+
 // embedded: inside a page that scrolls, so the wheel zooms only with Ctrl/⌘.
 export function mountMap(container, { src, onPinClick, onRegionClick, onRegionMenu, onBackgroundTap, isDrawing, regionTaps, onDraftChange, onZoom, onMeasureChange, onLoad, startView, embedded = false }) {
   container.innerHTML = `<div class="map-stage">
@@ -142,21 +158,6 @@ export function mountMap(container, { src, onPinClick, onRegionClick, onRegionMe
       l.el.style.left = (best.cx / k) * 100 + '%';
       l.el.style.top = (best.cy / kh) * 100 + '%';
     }
-  }
-
-  function centroid(points) {
-    let a = 0, cx = 0, cy = 0;
-    for (let i = 0; i < points.length; i++) {
-      const [x0, y0] = points[i];
-      const [x1, y1] = points[(i + 1) % points.length];
-      const f = x0 * y1 - x1 * y0;
-      a += f; cx += (x0 + x1) * f; cy += (y0 + y1) * f;
-    }
-    if (Math.abs(a) < 1e-9) {
-      const n = points.length || 1;
-      return [points.reduce((t, p) => t + p[0], 0) / n, points.reduce((t, p) => t + p[1], 0) / n];
-    }
-    return [cx / (3 * a), cy / (3 * a)];
   }
 
   function draw() {
