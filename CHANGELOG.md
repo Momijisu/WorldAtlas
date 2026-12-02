@@ -1,5 +1,12 @@
 # What's new
 
+## 1.76.0
+
+- **Shorter articles share pages in a PDF:** articles now follow one another instead of each starting a new page, so short ones no longer leave mostly-empty pages. Give an important article a page of its own with the page button beside it in the list (it starts a new page and nothing else shares it), or tick **Every article on a page of its own**. Maps keep a page of their own unless you mark one to share.
+- **Maps beside their articles:** a map attached to an article now comes right after that article in the PDF. Other maps go at the back, in the appendix.
+- **An index:** the PDF ends with an index, A to Z, of every article (also under its other names) and map, with the page each starts on. Untick **Index** to leave it out.
+- **See a page up close:** click a page in the Book preview to see it large. Use ← and → for the pages either side, and Esc to close.
+
 ## 1.75.0 · 1 December 2026
 
 - **Save your world as a PDF:** **Export PDF** on the world overview opens the Book page. Choose what goes in by template, by tag or one article at a time, and leave out headings you don't want, either for one article or for every article of a template ("Plot hooks" in every character, say). The pages show beside your choices as you go. Add a cover, a contents list with page numbers, your maps with their keys, and a timeline. Pick a look: **Fantasy book** (two columns on parchment, like a game book; untick **Parchment texture** for plain pages that use less ink), **Ink-friendly**, or **As in the app**, on Letter or A4 pages. **Save PDF** opens your browser's print window: choose *Save as PDF*. Links between articles jump to their page in the PDF. What you chose is saved with the world for next time. Everything happens on your device, offline too.

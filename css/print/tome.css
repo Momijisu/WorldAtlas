@@ -11,7 +11,7 @@
   --head: "Alegreya Sans", sans-serif; --body: "Alegreya", serif; --side: "Alegreya Sans", sans-serif;
   font: 9.6pt/1.25 var(--body); }
 .look-tome a { color: inherit; text-decoration: underline; text-decoration-color: #C0AD6A; text-underline-offset: 2px; }
-.look-tome .pt h1 , .look-tome .pa-head h1 , .look-tome .pm h1 , .look-tome .ptl h1 , .look-tome .pc h1 , .look-tome .pa-ver > h2 , .look-tome .prose h1 , .look-tome .prose h2 , .look-tome .prose h3 , .look-tome .prose h4 { font-family: var(--head); font-variant: small-caps; font-weight: 700; letter-spacing: 0; color: #58180D; }
+.look-tome .pt h1 , .look-tome .pa-head h1 , .look-tome .pm h1 , .look-tome .ptl h1 , .look-tome .pix h1 , .look-tome .pc h1 , .look-tome .pa-ver > h2 , .look-tome .prose h1 , .look-tome .prose h2 , .look-tome .prose h3 , .look-tome .prose h4 { font-family: var(--head); font-variant: small-caps; font-weight: 700; letter-spacing: 0; color: #58180D; }
 
 /* cover */
 .look-tome .pc-img { inset: 0 0 30% 0; }

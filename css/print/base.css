@@ -36,7 +36,7 @@
 
 /* contents, with page numbers */
 .pt { break-after: page; }
-.pt h1, .pa-head h1, .pm h1, .ptl h1 { font: 600 26pt/1.05 var(--head); font-variant: small-caps; letter-spacing: .03em; margin: 0; color: var(--ink); }
+.pt h1, .pa-head h1, .pm h1, .ptl h1, .pix h1 { font: 600 26pt/1.05 var(--head); font-variant: small-caps; letter-spacing: .03em; margin: 0; color: var(--ink); }
 .pt h1 { text-align: center; margin-bottom: 8mm; }
 .pt h3 { font: 500 8pt var(--side); letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin: 6mm 0 1.5mm; padding-bottom: 1.2mm; border-bottom: .5pt solid var(--line); break-after: avoid; }
 .pt ol { list-style: none; padding: 0; margin: 0; }
@@ -46,7 +46,6 @@
 .pt li a::after { content: target-counter(attr(href), page); font-variant-numeric: tabular-nums; }
 
 /* articles */
-.pa { break-before: page; }
 .pa-head { border-bottom: .6pt solid var(--line); padding-bottom: 3mm; margin-bottom: 5mm; }
 .pa-type { font: 500 7.5pt var(--side); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 1.5mm; }
 .pa-aka { color: var(--soft); font-style: italic; margin-top: 1mm; }
@@ -82,10 +81,10 @@
 .pa-rels p { margin: 0; }
 
 /* maps: the picture as large as the page allows, then its key */
-.pm { break-before: page; }
 .pm h1 { font-size: 20pt; margin-bottom: 4mm; }
 .pm-img { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
 .pm-img img { display: block; max-width: 100%; max-height: 170mm; border: .6pt solid var(--line); }
+.pm:not(.own) .pm-img img { max-height: 125mm; }
 .pm-img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pm-img polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke: var(--c); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-dasharray: 4 3; }
 .pm-pin { position: absolute; transform: translate(-50%, -50%); min-width: 5mm; height: 5mm; padding: 0 1mm; box-sizing: border-box; border-radius: 99px; background: var(--pin); color: #fff;
@@ -104,9 +103,28 @@
 .ptl dt { font: 500 8.5pt/1.6 var(--side); color: var(--gold); padding-right: 4mm; }
 .ptl dd span { color: var(--ink2); }
 
-/* articles one after another, not each on a new page */
-.book.run-on .pa { break-before: auto; margin-top: 9mm; }
-.book.run-on .pt + .pa, .book.run-on .pm + .pa { break-before: page; margin-top: 0; }
+/* Articles (and maps marked to) share pages, one after another. One marked as
+   having its own page starts a new page, and so does whatever follows it. */
+.pa, .pm { break-before: auto; margin-top: 11mm; }
+.pa-head { break-after: avoid; break-inside: avoid; }
+.pm-top { break-inside: avoid; }
+.pa.own, .pm.own, .own + .pa, .own + .pm, .pt + .pa, .pt + .pm, .pc + .pa { break-before: page; margin-top: 0; }
+
+/* index */
+.pix { break-before: page; }
+.pix h1 { margin-bottom: 6mm; }
+.pix .pix-group { break-inside: avoid-column; }
+.pix { columns: 2; column-gap: 9mm; }
+.pix > h1, .pix > .pa-type { column-span: all; }
+.pix .pix-group { padding-top: 2.5mm; }
+.pix h3 { font: 600 13pt var(--head); color: var(--accent); margin: 0 0 1mm; padding-bottom: .6mm; border-bottom: .5pt solid var(--line); break-after: avoid; }
+.pix ol { list-style: none; padding: 0; margin: 0; }
+.pix li { font: 9.5pt/1.55 var(--body); break-inside: avoid; }
+.pix li a { display: flex; align-items: baseline; gap: 1.5mm; color: var(--ink); text-decoration: none; }
+.pix li a i { flex: 1; border-bottom: .7pt dotted var(--soft); }
+.pix li a::after { content: target-counter(attr(href), page); font-variant-numeric: tabular-nums; }
+.pix small { font: 7pt var(--side); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+.pix em { color: var(--soft); }
 
 /* Pages are the same on every device: undo the app's narrow-screen layouts. */
 .book .statblock.two .sb-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

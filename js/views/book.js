@@ -6,7 +6,7 @@ import * as store from '../store.js';
 import { TYPES } from '../store.js';
 import { parentOf } from '../templates.js';
 import {
-  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS,
+  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS, ownPage,
 } from '../book.js';
 import { versionsOf } from '../versions.js';
 import { $, esc } from '../util.js';
@@ -66,13 +66,19 @@ export function viewBook(wid, { only = null } = {}) {
     }).join('') || '<p class="muted small" style="margin:.2rem 0">No headings.</p>'}</div>`;
   }
 
+  // Own page: starts a new page, and nothing else shares it.
+  const ownBtn = (x, isMap = false) => {
+    const on = ownPage(s, x, isMap);
+    return `<button type="button" class="bk-own${on ? ' on' : ''}" data-own="${esc(x.id)}" data-map="${isMap ? 1 : ''}" aria-pressed="${on}" title="${on ? 'Has a page of its own. Click to let it share a page.' : 'Shares a page with what’s around it. Click to give it a page of its own.'}" aria-label="Page of its own: ${esc(x.title || x.name)}">${icon('file-text')}</button>`;
+  };
+
   function articleRow(a) {
     const on = included(s, a);
     const heads = headingList(a.body);
     const dropped = heads.filter((h) => !on || (s.dropType[parentOf(a.type)] || []).concat(s.dropArt[a.id] || []).map(norm).includes(norm(h.text))).length;
     const shown = openArts.has(a.id);
     return `<li><div class="bk-row${on ? '' : ' off'}"><label>${cb(`a:${a.id}`, on)}<span class="t">${esc(a.title)}</span></label>
-      ${heads.length && on ? `<button type="button" class="bk-chip" data-heads="${a.id}" aria-expanded="${shown}">${dropped ? `${heads.length - dropped} of ${heads.length} headings` : 'all headings'}</button>`
+      ${on && !single ? ownBtn(a) : ''}${heads.length && on ? `<button type="button" class="bk-chip" data-heads="${a.id}" aria-expanded="${shown}">${dropped ? `${heads.length - dropped} of ${heads.length} headings` : 'all headings'}</button>`
         : isEmpty(a) ? '<span class="n">empty</span>' : ''}</div>
       ${shown && on && heads.length ? headsHTML(a) : ''}</li>`;
   }
@@ -95,21 +101,21 @@ export function viewBook(wid, { only = null } = {}) {
     const maps = store.mapsOf(wid).sort((x, y) => x.name.localeCompare(y.name));
     const tags = [...new Set(all.flatMap((a) => a.tags || []))].sort((x, y) => x.localeCompare(y));
     const anyVersions = (single ? [single] : all).some((a) => versionsOf(a));
-    const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'newPage'];
+    const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'index', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'ownPages'];
     return `${single ? `<div class="bk-sec"><div class="field-label">Headings</div>
         ${headingList(single.body).length ? headsHTML(single).replace('class="bk-heads"', 'class="bk-heads" style="margin-left:0"') : '<p class="muted small">This article has no headings.</p>'}
         <p class="small" style="margin:.7rem 0 0"><a href="#/w/${wid}/book">${icon('books')} A book of the whole world</a></p></div>`
       : `<div class="bk-sec"><div class="field-label">Articles <small>${all.filter((a) => included(s, a)).length} of ${all.length}</small></div>
         <ul class="bk-tree">
           ${maps.length ? `<li><div class="bk-row${s.parts.maps ? '' : ' off'}">${car('maps', open.has('maps'), 'Maps')}<label>${cb('maps', s.parts.maps && maps.some((m) => !s.skipMaps.includes(m.id)))}<span class="ti">${icon('map-trifold')}</span><span class="t">Maps</span></label><span class="n">${maps.length}</span></div>
-            ${open.has('maps') ? `<ul>${maps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label></div></li>`).join('')}</ul>` : ''}</li>` : ''}
+            ${open.has('maps') ? `<ul>${maps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? ownBtn(m, true) : ''}</div></li>`).join('')}</ul>` : ''}</li>` : ''}
           ${cats.map(catHTML).join('')}
         </ul>
         <div class="actions left" style="margin-top:.5rem">
           ${tags.length ? `<select id="bkTag" class="small" aria-label="Choose articles by tag"><option value="">By tag…</option>${tags.map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join('')}</select>` : ''}
           <button type="button" class="btn small quiet" data-all>Select all</button><button type="button" class="btn small quiet" data-none>None</button></div></div>`}
       <div class="bk-sec"><div class="field-label">Also include</div>
-        <div class="bk-opts">${parts.map((p) => `<label class="check${p === 'newPage' ? ' wide' : ''}">${cb('p:' + p, s.parts[p])} ${PARTS[p]}</label>`).join('')}</div>
+        <div class="bk-opts">${parts.map((p) => `<label class="check${p === 'ownPages' ? ' wide' : ''}">${cb('p:' + p, s.parts[p])} ${PARTS[p]}</label>`).join('')}</div>
         <label class="check secret-opt">${cb('gm', gm)} <span>Secrets &amp; GM notes<small>Leave off for a copy for players.</small></span></label></div>
       <div class="bk-sec"><div class="field-label">Look</div>
         <div class="bk-looks">${Object.entries(LOOKS).map(([k, l]) => `<button type="button" class="bk-look${s.look === k ? ' on' : ''}" data-look="${k}" aria-pressed="${s.look === k}"><i></i>${esc(l.label)}</button>`).join('')}</div>
@@ -156,7 +162,7 @@ export function viewBook(wid, { only = null } = {}) {
     if (k === 'gm') { gm = on; drawSide(); return redraw(); }
     if (k === 'texture') { s.texture = on; return changed(); }
     if (k === 'maps') { s.parts.maps = on; if (on) s.skipMaps = []; return changed(); }
-    if (kind === 'p') s.parts[a] = on;
+    if (kind === 'p') { s.parts[a] = on; if (a === 'ownPages') for (const id of Object.keys(s.own)) if (!store.map(id)) delete s.own[id]; }
     else if (kind === 'm') { if (on) s.parts.maps = true; toggle(s.skipMaps, a, !on); }
     else if (kind === 't') {
       toggle(s.skipTypes, a, !on);
@@ -177,6 +183,15 @@ export function viewBook(wid, { only = null } = {}) {
     changed();
   });
   side.addEventListener('click', (e) => {
+    const own = e.target.closest('[data-own]');
+    if (own) {
+      const id = own.dataset.own, isMap = !!own.dataset.map;
+      const x = isMap ? store.map(id) : store.article(id);
+      const next = !ownPage(s, x, isMap);
+      delete s.own[id];
+      if (ownPage(s, x, isMap) !== next) s.own[id] = next;
+      return changed();
+    }
     const o = e.target.closest('[data-open]');
     if (o) { const k = o.dataset.open.replace(/^t:/, ''); open.has(k) ? open.delete(k) : open.add(k); return drawSide(); }
     const h = e.target.closest('[data-heads]');
@@ -232,6 +247,64 @@ export function viewBook(wid, { only = null } = {}) {
     }
   }
 
+  // ---- a page, large: click a page; ← → for the others, Esc or a click outside closes
+  let lb = null;
+  const closeLB = () => { lb?.remove(); lb = null; removeEventListener('keydown', lbKey, true); };
+  function lbKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLB(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); showPage(lb.n + (e.key === 'ArrowLeft' ? -1 : 1)); }
+  }
+  function showPage(n) {
+    const all = [...pagesBox.querySelectorAll('.pagedjs_page')];
+    const src = all[n];
+    if (!src) return;
+    const render = pagesBox.querySelector('.bk-render');
+    if (!lb) {
+      lb = document.createElement('div');
+      lb.className = 'bk-lb';
+      lb.setAttribute('role', 'dialog');
+      lb.setAttribute('aria-modal', 'true');
+      lb.innerHTML = `<div class="bk-lb-stage"></div>
+        <button type="button" class="icon-btn bk-lb-prev" aria-label="Previous page">${icon('caret-left')}</button>
+        <button type="button" class="icon-btn bk-lb-next" aria-label="Next page">${icon('caret-right')}</button>
+        <div class="bk-lb-num"></div>
+        <button type="button" class="icon-btn lightbox-close" aria-label="Close">${icon('x')}</button>`;
+      lb.addEventListener('click', (e) => {
+        if (e.target.closest('.bk-lb-prev')) return showPage(lb.n - 1);
+        if (e.target.closest('.bk-lb-next')) return showPage(lb.n + 1);
+        if (e.target.closest('.lightbox-close') || !e.target.closest('.pagedjs_page')) return closeLB();
+        const a = e.target.closest('a[href^="#p"]'); // a link in the book: go to its page
+        if (a) { e.preventDefault(); const t = pagesBox.querySelector(a.getAttribute('href')); const i = all.indexOf(t?.closest('.pagedjs_page')); if (i >= 0) showPage(i); }
+      });
+      document.body.append(lb);
+      addEventListener('keydown', lbKey, true);
+    }
+    lb.n = n;
+    // The page as laid out, at a size that fits the window. Its page number
+    // counts on from the pages before it.
+    const copy = src.cloneNode(true);
+    for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+    const w = src.offsetWidth, h = src.offsetHeight;
+    const zoom = Math.min((innerHeight - 70) / h, (innerWidth - 140) / w, 1.6);
+    const wrap = document.createElement('div');
+    wrap.className = render.className.replace(/\bready\b/, '') + ' bk-lb-page';
+    wrap.innerHTML = '<div class="pagedjs_pages"></div>';
+    wrap.firstChild.style.cssText = `zoom:${zoom};counter-reset:page ${n}`;
+    wrap.firstChild.append(copy);
+    lb.querySelector('.bk-lb-stage').replaceChildren(wrap);
+    lb.querySelector('.bk-lb-num').textContent = `Page ${n + 1} of ${all.length}`;
+    lb.querySelector('.bk-lb-prev').disabled = n === 0;
+    lb.querySelector('.bk-lb-next').disabled = n === all.length - 1;
+    lb.setAttribute('aria-label', `Page ${n + 1}`);
+    lb.querySelector('.lightbox-close').focus();
+  }
+  pagesBox.addEventListener('click', (e) => {
+    const pg = e.target.closest('.pagedjs_page');
+    if (!pg) return;
+    e.preventDefault();
+    showPage([...pagesBox.querySelectorAll('.pagedjs_page')].indexOf(pg));
+  });
+
   $('#bkSave').onclick = async () => {
     while (drawing || timer && !pagesBox.querySelector('.pagedjs_pages')) await new Promise((r) => setTimeout(r, 100));
     if (!pagesBox.querySelector('.pagedjs_pages')) return;
@@ -248,6 +321,7 @@ export function viewBook(wid, { only = null } = {}) {
   drawSide();
   draw();
   state.cleanup = () => {
+    closeLB();
     if (restoreTitle) { removeEventListener('afterprint', restoreTitle); restoreTitle = null; }
     clearTimeout(timer);
     document.body.classList.remove('bk-on');

@@ -3,8 +3,9 @@
 // numbers, secrets left out unless chosen (and never remembered), the Fantasy book's
 // parchment texture (optional), leaving out a
 // template, an article or a heading (kept with the world), links between
-// articles inside the book, hidden map pins, the looks, and printing only the
-// pages. Runs in Firefox and WebKit too when Playwright has them installed.
+// articles inside the book, hidden map pins, pages shared or of their own,
+// maps at the back or after their article, the index, a page shown large, the
+// looks, and printing only the pages. Runs in Firefox and WebKit too when Playwright has them installed.
 const { run, check, openExample, go, store } = require('./lib');
 
 run('book: export a PDF', async ({ newPage }) => {
@@ -96,6 +97,56 @@ run('book: export a PDF', async ({ newPage }) => {
   await settled();
   const map = await p.evaluate(() => ({ drawn: document.querySelectorAll('.pagedjs_pages .pm-pin').length, key: document.querySelectorAll('.pagedjs_pages .pm-key li').length }));
   check('a hidden pin isn’t drawn on the map, but is in its key', map.drawn === 3 && map.key === 6, map);
+
+  // ---- pages shared, or of their own
+  const pageOf = (sel) => p.evaluate((q) => { const el = document.querySelector(q); return [...document.querySelectorAll('.pagedjs_page')].indexOf(el?.closest('.pagedjs_page')); }, sel);
+  const heads = (i) => p.evaluate((n) => document.querySelectorAll('.pagedjs_page')[n].querySelectorAll('.pa-head').length, i);
+  check('short articles share a page', await p.evaluate(() => [...document.querySelectorAll('.pagedjs_page')].some((pg) => pg.querySelectorAll('.pa-head').length > 1)));
+  const ysPage = await pageOf(`#pa-${ids['Queen Ysolde']}`);
+  await p.click(`[data-own="${ids['Queen Ysolde']}"]`);
+  await settled();
+  const ys = await pageOf(`#pa-${ids['Queen Ysolde']}`);
+  check('an article given a page of its own starts one, and nothing shares it', ys >= ysPage && await heads(ys) === 1 && await p.evaluate(() => document.querySelector('.pagedjs_pages .pa.own') !== null), [ysPage, ys]);
+  await p.waitForTimeout(700);
+  check('…kept with the world', (await book()).own?.[ids['Queen Ysolde']] === true);
+  await p.click('[data-k="p:ownPages"]');
+  await settled();
+  check('“Every article on a page of its own” gives each one a page', await p.evaluate(() => [...document.querySelectorAll('.pagedjs_page')].every((pg) => pg.querySelectorAll('.pa-head').length <= 1)));
+  await p.click('[data-k="p:ownPages"]');
+  await settled();
+
+  // ---- maps: at the back, or after the article they're attached to
+  const order = () => p.evaluate(() => [...document.querySelectorAll('.pagedjs_pages section.pa, .pagedjs_pages section.pm, .pagedjs_pages section.pix')].filter((x) => x.id).map((x) => x.className.split(' ')[0] + ':' + x.id));
+  let o = await order();
+  check('a map attached to no article goes in the appendix, before the index', o.at(-2).startsWith('pm:') && o.at(-1) === 'pix:p-index' && (await p.textContent('.pagedjs_pages .pm .pa-type')).includes('Appendix'), o.slice(-3));
+  const mid = await store(p, async (s, [w, id]) => { const m = s.mapsOf(w)[0]; await s.save('articles', { ...s.article(id), mapId: m.id }); return m.id; }, [wid, ids['Varenhold']]);
+  await go(p, `#/w/${wid}`);
+  await go(p, `#/w/${wid}/book`);
+  await settled();
+  o = await order();
+  check('a map attached to an article comes right after it', o[o.indexOf(`pa:pa-${ids['Varenhold']}`) + 1] === `pm:pm-${mid}`, o);
+  check('maps have a page of their own', await p.evaluate(() => document.querySelector('.pagedjs_pages .pm.own') !== null));
+  await p.click('.bk-row [data-open="maps"]');
+  await p.click(`[data-own="${mid}"]`);
+  await settled();
+  check('…unless marked to share one', await p.evaluate(() => document.querySelector('.pagedjs_pages .pm') && !document.querySelector('.pagedjs_pages .pm.own')));
+
+  // ---- the index
+  const ix = await p.evaluate(() => {
+    const box = document.querySelector('.pagedjs_pages .pix');
+    const a = [...box.querySelectorAll('a')].find((x) => x.textContent.includes('Queen Ysolde') && !x.textContent.includes('see'));
+    const target = document.querySelector(a.getAttribute('href'));
+    return { last: box.closest('.pagedjs_page') === [...document.querySelectorAll('.pagedjs_page')].at(-1), shown: getComputedStyle(a, '::after').content, page: target?.closest('.pagedjs_page')?.dataset.pageNumber, see: box.textContent.includes('see Queen Ysolde'), toc: !!document.querySelector('.pt a[href="#p-index"]') };
+  });
+  check('an index at the back gives each article’s page, its other names pointing to it', ix.last && ix.page && /^counter\(target-counter-/.test(ix.shown) && ix.see && ix.toc, ix);
+
+  // ---- a page, large
+  await p.click('.pagedjs_page >> nth=2');
+  check('clicking a page shows it large', (await p.textContent('.bk-lb-num')).startsWith('Page 3 of') && await p.$('.bk-lb .pagedjs_page') !== null);
+  await p.keyboard.press('ArrowRight');
+  check('…→ for the next', (await p.textContent('.bk-lb-num')).startsWith('Page 4 of'));
+  await p.keyboard.press('Escape');
+  check('…Esc closes it', await p.$('.bk-lb') === null);
 
   // ---- the Fantasy book's parchment texture
   const bg = () => p.evaluate(() => getComputedStyle(document.querySelector('.pagedjs_page')).backgroundImage);

@@ -4,7 +4,10 @@
 // What goes in is kept with the world as world.book, so it syncs:
 //   look, page          'tome' | 'ink' | 'app', 'letter' | 'a4'
 //   texture             false: plain pages for a look with a texture (the Fantasy book's parchment)
-//   parts               { cover, toc, maps, timeline, pictures, rels, versions, newPage }
+//   parts               { cover, toc, maps, timeline, pictures, rels, versions, ownPages, index }
+//   own                 { articleId | mapId: true | false }: starts on a page of its
+//                       own that nothing else shares, against the default (articles
+//                       share pages unless ownPages is on; maps have their own)
 //   skipTypes           templates left out
 //   picks               { articleId: true | false }: an article ticked or unticked
 //                       against its template's choice (empty ones start unticked)
@@ -31,17 +34,19 @@ export const LOOKS = {
   app: { label: 'As in the app', css: 'css/print/app.css', page: 'a4' },
 };
 export const PAGES = { letter: 'Letter', a4: 'A4' };
-export const PARTS = { cover: 'Cover', toc: 'Contents', maps: 'Maps and keys', timeline: 'Timeline', pictures: 'Pictures', rels: 'Relationships', versions: 'Every version', newPage: 'A new page for each article' };
-const PART_DEFAULTS = { cover: true, toc: true, maps: true, timeline: false, pictures: true, rels: true, versions: false, newPage: true };
+export const PARTS = { cover: 'Cover', toc: 'Contents', maps: 'Maps and keys', timeline: 'Timeline', index: 'Index', pictures: 'Pictures', rels: 'Relationships', versions: 'Every version', ownPages: 'Every article on a page of its own' };
+const PART_DEFAULTS = { cover: true, toc: true, maps: true, timeline: false, index: true, pictures: true, rels: true, versions: false, ownPages: false };
 
 export function bookSettings(w) {
   const b = w?.book || {};
   const look = Object.hasOwn(LOOKS, b.look) ? b.look : 'tome';
+  const { newPage, ...parts } = b.parts || {}; // newPage: before pages were shared, every article had its own
   return {
     look,
     page: Object.hasOwn(PAGES, b.page) ? b.page : LOOKS[look].page,
     texture: b.texture !== false,
-    parts: { ...PART_DEFAULTS, ...(b.parts || {}) },
+    parts: { ...PART_DEFAULTS, ...parts },
+    own: { ...(b.own || {}) },
     skipTypes: [...(b.skipTypes || [])],
     picks: { ...(b.picks || {}) },
     skipMaps: [...(b.skipMaps || [])],
@@ -118,12 +123,24 @@ export function dropSections(body, names) {
 
 export const droppedFor = (s, a) => new Set([...(s.dropType[parentOf(a.type)] || []), ...(s.dropArt[a.id] || [])].map(norm));
 
-// What the book holds, in order: { articles, maps }.
+// Whether an article or map starts on a page that nothing else shares.
+export const ownPage = (s, x, isMap = false) => s.own[x.id] ?? (isMap || s.parts.ownPages);
+
+// What the book holds, in order: { articles, maps, withArticle, appendix }.
+// A map goes after the first article in the book it's attached to
+// (withArticle: articleId → [maps]); the rest go at the back (appendix).
 export function contents(wid, s, only) {
   const articles = only ? [store.article(only)].filter(Boolean)
     : categories(wid).flatMap((c) => c.articles.filter((a) => included(s, a)));
   const maps = only || !s.parts.maps ? [] : store.mapsOf(wid).filter((m) => !s.skipMaps.includes(m.id)).sort((x, y) => x.name.localeCompare(y.name));
-  return { articles, maps };
+  const withArticle = new Map(), placed = new Set();
+  for (const a of articles) {
+    const m = a.mapId && maps.find((x) => x.id === a.mapId);
+    if (!m || placed.has(m.id)) continue;
+    placed.add(m.id);
+    withArticle.set(a.id, [m]);
+  }
+  return { articles, maps, withArticle, appendix: maps.filter((m) => !placed.has(m.id)) };
 }
 
 // The world's name, at the start of each part, for the looks' running heads
@@ -156,7 +173,7 @@ function articleHTML(wid, art, s, cal, gm) {
   const body = (src) => (src?.trim() ? `<div class="prose">${render(dropSections(src, drop), wid)}</div>` : '');
   const rels = s.parts.rels ? relationsOf(art, { named: true }) : [];
   const others = s.parts.versions && vers ? vers.filter((v) => v !== version) : [];
-  return `<section class="pa" id="${ID(art)}">
+  return `<section class="pa${ownPage(s, art) ? ' own' : ''}" id="${ID(art)}">
     <header class="pa-head">${nameTag(wid)}<div class="pa-type">${esc(t.label)}${vers ? ` · ${esc(version.name || '')}` : ''}</div><h1>${esc(a.title)}</h1>
       ${a.aliases?.length ? `<div class="pa-aka">Also known as ${a.aliases.map((x) => `<b>${esc(x)}</b>`).join(', ')}</div>` : ''}</header>
     ${infobox(wid, a, s, cal)}
@@ -175,7 +192,7 @@ function articleHTML(wid, art, s, cal, gm) {
 // A map on its own page: its picture with numbered places and outlined
 // regions drawn over it (not hidden ones: the picture already names them),
 // then the key.
-function mapHTML(wid, m) {
+function mapHTML(wid, m, s, label) {
   const nums = pinNumbers(m);
   const pins = m.pins || [];
   const regions = (m.regions || []).filter((r) => r.points?.length > 2);
@@ -183,10 +200,10 @@ function mapHTML(wid, m) {
     const a = linkedArticle(wid, it);
     return a ? `<a href="#/w/${wid}/a/${a.id}">${esc(itemTitle(it) || a.title)}</a>` : esc(itemTitle(it) || 'Untitled');
   };
-  return `<section class="pm" id="${MID(m)}">${nameTag(wid)}<h1>${esc(m.name)}</h1>
+  return `<section class="pm${ownPage(s, m, true) ? ' own' : ''}" id="${MID(m)}">${nameTag(wid)}<div class="pm-top"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1>
     <div class="pm-img"><img data-img="${esc(m.image)}" alt="">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions.filter((r) => !r.hide).map((r) => `<polygon points="${r.points.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`).join(' ')}" style="--c:${esc(r.color || '#9b2f1e')}"/>`).join('')}</svg>
-      ${pins.filter((p) => !p.hide).map((p) => `<span class="pm-pin" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%">${nums.get(p.id)}</span>`).join('')}</div>
+      ${pins.filter((p) => !p.hide).map((p) => `<span class="pm-pin" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%">${nums.get(p.id)}</span>`).join('')}</div></div>
     ${pins.length || regions.length ? `<ul class="pm-key">
       ${pins.map((p) => `<li><b class="pm-n${p.hide ? ' on-map' : ''}">${p.hide ? '' : nums.get(p.id)}</b>${name(p)}</li>`).join('')}
       ${regions.map((r) => `<li><b class="pm-sw" style="--c:${esc(r.color || '#9b2f1e')}"></b>${name(r)}</li>`).join('')}</ul>` : ''}
@@ -200,14 +217,37 @@ function timelineHTML(wid, articles, cal) {
     <dl>${dated.map((a) => `<dt>${esc(articleDateText(cal, a))}</dt><dd><a href="#/w/${wid}/a/${a.id}">${esc(a.title)}</a>${a.summary ? ` <span>${esc(plain(a.summary, 140))}</span>` : ''}</dd>`).join('')}</dl></section>`;
 }
 
+// The index at the back: every article (under its title and each other name)
+// and map, A–Z under their letters, with the page each starts on.
+function indexHTML(wid, articles, maps) {
+  const entries = [
+    ...articles.flatMap((a) => [
+      { name: a.title, href: ID(a), kind: (TYPES[a.type] || TYPES.article).label },
+      ...(a.aliases || []).filter((x) => x.trim() && x.trim().toLowerCase() !== a.title.toLowerCase()).map((x) => ({ name: x.trim(), href: ID(a), see: a.title })),
+    ]),
+    ...maps.map((m) => ({ name: m.name, href: MID(m), kind: 'Map' })),
+  ].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }));
+  if (!entries.length) return '';
+  const letter = (e) => { const c = e.name.normalize('NFD')[0]?.toUpperCase() || '#'; return /[A-Z]/.test(c) ? c : '#'; };
+  const groups = [];
+  for (const e of entries) {
+    const last = groups.at(-1);
+    if (last?.letter === letter(e)) last.list.push(e); else groups.push({ letter: letter(e), list: [e] });
+  }
+  return `<section class="pix" id="p-index">${nameTag(wid)}<div class="pa-type">Appendix</div><h1>Index</h1>
+    ${groups.map((g) => `<div class="pix-group"><h3>${g.letter}</h3><ol>${g.list.map((e) => `<li><a href="#${e.href}"><span>${esc(e.name)}${e.see ? ` <em>see ${esc(e.see)}</em>` : e.kind ? ` <small>${esc(e.kind)}</small>` : ''}</span><i></i></a></li>`).join('')}</ol></div>`).join('')}
+  </section>`;
+}
+
 // The book as a DOM tree, ready for Paged.js. only: a single article's id.
 // gm: include Secrets & GM notes.
 export async function buildBook(wid, s, { only = null, gm = false } = {}) {
   const w = store.world(wid);
   const cal = calendarOf(w);
-  const { articles, maps } = contents(wid, s, only);
+  const { articles, maps, withArticle, appendix } = contents(wid, s, only);
   const single = !!only;
-  const parts = single ? { ...s.parts, cover: false, toc: false, timeline: false } : s.parts;
+  const parts = single ? { ...s.parts, cover: false, toc: false, timeline: false, index: false } : s.parts;
+  const ix = parts.index ? indexHTML(wid, articles, maps) : '';
   const tl = parts.timeline ? timelineHTML(wid, articles, cal) : '';
   const groups = [];
   for (const a of articles) {
@@ -216,18 +256,19 @@ export async function buildBook(wid, s, { only = null, gm = false } = {}) {
   }
   const entry = (href, text) => `<li><a href="#${href}"><span>${esc(text)}</span><i></i></a></li>`;
   const root = document.createElement('div');
-  root.className = `book look-${s.look} page-${s.page}${parts.newPage ? '' : ' run-on'}`;
+  root.className = `book look-${s.look} page-${s.page}`;
   root.innerHTML = `
     ${parts.cover ? `<section class="pc">${w.image && parts.pictures ? `<div class="pc-img" data-bg="${esc(w.image)}"></div>` : ''}
       <div class="pc-text"><h1>${esc(w.name)}</h1><div class="pc-rule"><span></span></div>${w.subtitle ? `<p>${esc(w.subtitle)}</p>` : ''}</div></section>` : ''}
     ${parts.toc && (articles.length || maps.length) ? `<section class="pt">${nameTag(wid)}<h1>Contents</h1>
-      ${maps.length ? `<h3>Maps</h3><ol>${maps.map((m) => entry(MID(m), m.name)).join('')}</ol>` : ''}
       ${groups.map((g) => `<h3>${esc((TYPES[g.type] || TYPES.article).plural)}</h3><ol>${g.list.map((a) => entry(ID(a), a.title)).join('')}</ol>`).join('')}
       ${tl ? `<h3>Chronicle</h3><ol>${entry('p-timeline', 'Timeline')}</ol>` : ''}
+      ${maps.length || ix ? `<h3>Appendix</h3><ol>${maps.map((m) => entry(MID(m), m.name)).join('')}${ix ? entry('p-index', 'Index') : ''}</ol>` : ''}
     </section>` : ''}
-    ${maps.map((m) => mapHTML(wid, m)).join('')}
-    ${articles.map((a) => articleHTML(wid, a, s, cal, gm)).join('')}
-    ${tl}`;
+    ${articles.map((a) => articleHTML(wid, a, s, cal, gm) + (withArticle.get(a.id) || []).map((m) => mapHTML(wid, m, s, 'Map')).join('')).join('')}
+    ${tl}
+    ${appendix.map((m) => mapHTML(wid, m, s, 'Appendix · Map')).join('')}
+    ${ix}`;
   const inBook = new Set(articles.map((a) => a.id));
   const mapsIn = new Set(maps.map((m) => m.id));
   // Links to what's in the book jump to its page; others become plain text.
