@@ -1,6 +1,6 @@
 # What's new
 
-## 1.79.0
+## 1.79.0 · 4 December 2026
 
 - **Maps in one column of their article:** in a PDF, a map attached to an article now sits under its title in one column, its key beneath, with the article running on beside it. "Maps in their articles" on the Book page sets where they all go (in one column, across the top, or on a page of their own), and each article with a map shows the choice under its name, to set it for just that one.
 - **Faster to see changes in a long book:** pages now show in the preview as they're laid out, taking the place of the old ones one by one, and a change made meanwhile starts the layout again at once instead of waiting for the old one to finish.
