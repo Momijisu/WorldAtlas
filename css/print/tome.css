@@ -59,6 +59,7 @@
 
 /* the infobox as a descriptive box at the top of the first column */
 .look-tome .pa-map.in-col { float: none; width: auto; margin: 1.8mm 0 5mm; }
+.look-tome .pa-map.in-col .pm-img img { max-height: 125mm; }
 .look-tome .pa-box { float: none; width: auto; background: #FAF7EA; border: 0; padding: 2.5mm 3mm; margin: 1.8mm 1.8mm 6mm; font: 8.8pt/1.2 var(--side);
   box-shadow: 0 0 0 1.4mm #FAF7EA, 0 0 0 1.8mm #C0AD6A, 1px 4px 10px 1.8mm rgba(0,0,0,.2); }
 .look-tome .pa-box .pa-pic { max-height: 70mm; }

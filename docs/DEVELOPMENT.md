@@ -84,7 +84,7 @@ What they cover:
 - relationships: their order (`relations-order`), Inventor of (`relations-invented`), deputies on organisation charts (`relations-deputy`), and infobox fields filled from them (`infobox-relations`);
 - templates of your own, changes to built-in ones, and outlines (`templates-custom`);
 - an assistant's import with pictures, opened as a .world file (`import-package`);
-- PDF export: the Book page, contents page numbers, secrets left out, leaving out templates, articles and headings, links, hidden pins, looks and page sizes, printing only the pages (`book`);
+- PDF export: the Book page, contents page numbers, secrets left out, leaving out templates, articles and headings, links, hidden pins, maps in their articles (in a column, across the top or on their own page), looks and page sizes, pages shown as they're laid out and a change stopping the layout under way, printing only the pages (`book`);
 - the right-click menu (`contextmenu`).
 
 The tests draw their own test map (`tests/lib.js`).

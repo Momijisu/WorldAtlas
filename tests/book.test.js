@@ -142,18 +142,32 @@ run('book: export a PDF', async ({ newPage }) => {
   o = await order();
   const top = () => p.evaluate(([aid, m]) => { const x = document.querySelector(`#pa-${aid}`); const map = document.querySelector(`#pm-${m}`); return { inArticle: !!x?.contains(map), afterTitle: x?.querySelector('.pa-head')?.nextElementSibling === map, page: !!document.querySelector('.pagedjs_pages section.pm') }; }, [ids['Varenhold'], mid]);
   let t = await top();
-  check('a map attached to an article sits at its top, under its title', t.inArticle && t.afterTitle && !t.page, t);
+  const inCol = () => p.evaluate(() => { const m = document.querySelector('.pagedjs_pages .pa-map'); return { col: m?.classList.contains('in-col'), span: m && getComputedStyle(m).columnSpan, wide: !!m?.closest('.pa-open.wide'), run: !!m?.closest('.pa-run') }; });
+  let c = await inCol();
+  check('a map attached to an article sits under its title, in one of its columns to start with', t.inArticle && t.afterTitle && !t.page && c.col && c.span === 'none' && !c.wide && c.run, { t, c });
+  await p.click('[data-open="t:location"][aria-expanded="false"]');
+  check('…and its article’s row says so, with the choice of where', await p.evaluate(([m, aid]) => document.querySelector(`.bk-mapline [data-place="${m}"]`)?.closest('li')?.querySelector('[data-k]')?.dataset.k === 'a:' + aid, [mid, ids['Varenhold']]));
+  await p.click('[data-open="t:location"]');
   check('an article’s page number is the page its title is on', await p.evaluate((aid) => {
     const a = [...document.querySelectorAll('.pagedjs_pages .pix li a')].find((x) => x.getAttribute('href') === '#pa-' + aid);
     const title = document.getElementById('pa-' + aid);
     return !!a && title.querySelector('.pa-head h1') && /counter\(target-counter-/.test(getComputedStyle(a, '::after').content);
   }, ids['Varenhold']));
   await p.click('.bk-row [data-open="maps"]');
-  await p.selectOption(`[data-place="${mid}"]`, 'column');
+  await p.selectOption(`.bk-tree > li > ul [data-place="${mid}"]`, 'top');
   await settled();
-  t = await top();
-  check('…or in one of its columns', t.inArticle && !t.page && await p.evaluate(() => !!document.querySelector('.pagedjs_pages .pa-map.in-col')) && (await book()).place?.[mid] === 'column', t);
-  await p.selectOption(`[data-place="${mid}"]`, 'page');
+  t = await top(); c = await inCol();
+  check('…or across the top of it', t.inArticle && !c.col && c.wide && !c.run && (await book()).place?.[mid] === 'top', { t, c });
+  await p.selectOption(`.bk-tree > li > ul [data-place="${mid}"]`, 'column');
+  await settled();
+  check('…back in a column: the book-wide choice, so not kept for the map', (await inCol()).col && !((await book()).place || {})[mid]);
+  await p.selectOption('[data-mapplace]', 'top');
+  await settled();
+  c = await inCol();
+  check('“Maps in their articles” sets where every attached map goes', c.wide && !c.col && (await book()).mapPlace === 'top', c);
+  await p.selectOption('[data-mapplace]', 'column');
+  await settled();
+  await p.selectOption(`.bk-tree > li > ul [data-place="${mid}"]`, 'page');
   await settled();
   o = await order();
   check('…or, given a page of its own, comes right after it', o[o.indexOf(`pa:pa-${ids['Varenhold']}`) + 1] === `pm:pm-${mid}` && await p.evaluate(() => !!document.querySelector('.pagedjs_pages .pm.own')), o);
@@ -209,6 +223,24 @@ run('book: export a PDF', async ({ newPage }) => {
   await p.click('[data-page="a4"]');
   await settled();
   check('A4 pages', (await book()).page === 'a4' && await size() === '210mm', await size());
+
+  // ---- a long book: pages show as they're laid out, and a change made
+  // meanwhile stops the layout under way rather than waiting for it
+  const styles = () => p.$$eval('style[data-pagedjs-inserted-styles]', (l) => l.length);
+  const before = await styles();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.click('[data-look="tome"]');
+  const live = await p.waitForFunction(() => document.querySelector('#bkMain.busy .bk-stage')
+    && document.querySelectorAll('.bk-render.ready .pagedjs_page:not(.bk-old)').length >= 1
+    && /so far/.test(document.querySelector('#bkCount').textContent), null, { timeout: 30000, polling: 20 }).then(() => true, () => false);
+  check('pages show in the preview as they’re laid out, earlier ones dimmed until replaced', live);
+  await p.click('[data-page="letter"]');
+  await settled();
+  const after = await p.evaluate(() => ({ renders: document.querySelectorAll('.bk-render').length, stage: !!document.querySelector('.bk-stage'), old: document.querySelectorAll('.bk-old').length, look: !!document.querySelector('.pagedjs_pages .book.look-tome'), count: document.querySelector('#bkCount').textContent.trim() }));
+  check('a change made meanwhile starts the layout again, and only its pages are left', after.renders === 1 && !after.stage && !after.old && after.look && await size() === '8.5in' && /^\d+ pages$/.test(after.count) && await styles() === before && !errors.length, { after, errors });
+  await p.click('[data-page="a4"]');
+  await settled();
 
   // ---- printing shows only the pages
   await p.emulateMedia({ media: 'print' });

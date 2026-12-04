@@ -20,7 +20,7 @@ function loadPaged() {
   paged ||= new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = 'vendor/paged.min.js';
-    s.onload = () => { keepTogether(window.PagedModule); resolve(); };
+    s.onload = () => { keepTogether(window.PagedModule); pageByPage(window.PagedModule); resolve(); };
     s.onerror = () => { paged = null; reject(new Error('the page layout library didn’t load')); };
     document.head.append(s);
   });
@@ -48,6 +48,26 @@ function keepTogether(P) {
       const r = document.createRange();
       r.selectNode(block);
       return r;
+    }
+  });
+}
+
+// Each layout is a job; a newer one (a change made meanwhile) ends the one
+// before it at its next page instead of letting it run to the end. Each page,
+// once done, is shown in the preview straight away (job.page).
+class Stale extends Error {}
+let job = null;
+function pageByPage(P) {
+  P.registerHandlers(class extends P.Handler {
+    finalizePage(pageElement, page, breakToken, chunker) {
+      const j = pageElement.closest('[data-job]')?.dataset.job;
+      if (!job || j !== job.id) {
+        // Its pages stop watching their size, as a finished layout's do (they're about to go).
+        for (const pg of chunker.pages) { pg.listening = false; pg.removeListeners?.(); }
+        chunker.q.clear();
+        throw new Stale();
+      }
+      job.page?.(pageElement, chunker.pages.indexOf(page));
     }
   });
 }
@@ -94,12 +114,14 @@ export function viewBook(wid, { only = null } = {}) {
 
   // Own page: starts a new page, and nothing else shares it.
   // A map attached to an article in the book goes with it: where is chosen instead.
-  const attachedTo = () => { const c = contents(wid, s); return new Map([...c.withArticle].map(([aid, ms]) => [ms[0].id, store.article(aid)])); };
   const ownBtn = (x, isMap = false) => {
     const on = ownPage(s, x, isMap);
     return `<button type="button" class="bk-own${on ? ' on' : ''}" data-own="${esc(x.id)}" data-map="${isMap ? 1 : ''}" aria-pressed="${on}" title="${on ? 'Has a page of its own. Click to let it share a page.' : 'Shares a page with what’s around it. Click to give it a page of its own.'}" aria-label="Page of its own: ${esc(x.title || x.name)}">${icon('file-text')}</button>`;
   };
   const placeSel = (m, at) => `<select class="bk-place small" data-place="${esc(m.id)}" title="Attached to “${esc(at.title)}”" aria-label="Where “${esc(m.name)}” goes in “${esc(at.title)}”">${Object.entries(PLACES).map(([k, l]) => `<option value="${k}" ${placeOf(s, m) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  // Under an article with its map in the book: where the map goes, there too.
+  let artMaps = new Map(); // articleId → [map], set by sideHTML
+  const mapLine = (a) => (artMaps.get(a.id) || []).map((m) => `<div class="bk-attached bk-mapline">${icon('map-trifold')} <span class="t">${esc(m.name)}</span>${placeSel(m, a)}</div>`).join('');
 
   function articleRow(a) {
     const on = included(s, a);
@@ -109,6 +131,7 @@ export function viewBook(wid, { only = null } = {}) {
     return `<li><div class="bk-row${on ? '' : ' off'}"><label>${cb(`a:${a.id}`, on)}<span class="t">${esc(a.title)}</span></label>
       ${on && !single ? ownBtn(a) : ''}${heads.length && on ? `<button type="button" class="bk-chip" data-heads="${a.id}" aria-expanded="${shown}">${dropped ? `${heads.length - dropped} of ${heads.length} headings` : 'all headings'}</button>`
         : isEmpty(a) ? '<span class="n">empty</span>' : ''}</div>
+      ${on && !single ? mapLine(a) : ''}
       ${shown && on && heads.length ? headsHTML(a) : ''}</li>`;
   }
 
@@ -127,8 +150,10 @@ export function viewBook(wid, { only = null } = {}) {
   function sideHTML() {
     const cats = categories(wid);
     const all = cats.flatMap((c) => c.articles);
-    const maps = store.mapsOf(wid).sort((x, y) => x.name.localeCompare(y.name));
-    const at = attachedTo();
+    const allMaps = store.mapsOf(wid).sort((x, y) => x.name.localeCompare(y.name));
+    const c = contents(wid, s);
+    artMaps = c.withArticle;
+    const at = new Map([...c.withArticle].map(([aid, ms]) => [ms[0].id, store.article(aid)]));
     const tags = [...new Set(all.flatMap((a) => a.tags || []))].sort((x, y) => x.localeCompare(y));
     const anyVersions = (single ? [single] : all).some((a) => versionsOf(a));
     const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'index', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'ownPages'];
@@ -137,8 +162,8 @@ export function viewBook(wid, { only = null } = {}) {
         <p class="small" style="margin:.7rem 0 0"><a href="#/w/${wid}/book">${icon('books')} A book of the whole world</a></p></div>`
       : `<div class="bk-sec"><div class="field-label">Articles <small>${all.filter((a) => included(s, a)).length} of ${all.length}</small></div>
         <ul class="bk-tree">
-          ${maps.length ? `<li><div class="bk-row${s.parts.maps ? '' : ' off'}">${car('maps', open.has('maps'), 'Maps')}<label>${cb('maps', s.parts.maps && maps.some((m) => !s.skipMaps.includes(m.id)))}<span class="ti">${icon('map-trifold')}</span><span class="t">Maps</span></label><span class="n">${maps.length}</span></div>
-            ${open.has('maps') ? `<ul>${maps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? (at.get(m.id) ? placeSel(m, at.get(m.id)) : ownBtn(m, true)) : ''}</div>
+          ${allMaps.length ? `<li><div class="bk-row${s.parts.maps ? '' : ' off'}">${car('maps', open.has('maps'), 'Maps')}<label>${cb('maps', s.parts.maps && allMaps.some((m) => !s.skipMaps.includes(m.id)))}<span class="ti">${icon('map-trifold')}</span><span class="t">Maps</span></label><span class="n">${allMaps.length}</span></div>
+            ${open.has('maps') ? `<ul>${allMaps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? (at.get(m.id) ? placeSel(m, at.get(m.id)) : ownBtn(m, true)) : ''}</div>
               ${s.parts.maps && !s.skipMaps.includes(m.id) && at.get(m.id) ? `<div class="bk-attached">${icon('link-simple')} In “${esc(at.get(m.id).title)}”</div>` : ''}</li>`).join('')}</ul>` : ''}</li>` : ''}
           ${cats.map(catHTML).join('')}
         </ul>
@@ -147,6 +172,7 @@ export function viewBook(wid, { only = null } = {}) {
           <button type="button" class="btn small quiet" data-all>Select all</button><button type="button" class="btn small quiet" data-none>None</button></div></div>`}
       <div class="bk-sec"><div class="field-label">Also include</div>
         <div class="bk-opts">${parts.map((p) => `<label class="check${p === 'ownPages' ? ' wide' : ''}">${cb('p:' + p, s.parts[p])} ${PARTS[p]}</label>`).join('')}</div>
+        ${!single && s.parts.maps && artMaps.size ? `<label class="bk-mapplace">Maps in their articles <select class="small" data-mapplace>${Object.entries(PLACES).map(([k, l]) => `<option value="${k}" ${s.mapPlace === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         <label class="check secret-opt">${cb('gm', gm)} <span>Secrets &amp; GM notes<small>Leave off for a copy for players.</small></span></label></div>
       <div class="bk-sec"><div class="field-label">Look</div>
         <div class="bk-looks">${Object.entries(LOOKS).map(([k, l]) => `<button type="button" class="bk-look${s.look === k ? ' on' : ''}" data-look="${k}" aria-pressed="${s.look === k}"><i></i>${esc(l.label)}</button>`).join('')}</div>
@@ -158,6 +184,7 @@ export function viewBook(wid, { only = null } = {}) {
     const focused = document.activeElement?.closest?.('#bkSide') ? document.activeElement : null;
     const key = focused && (focused.dataset.k ? `[data-k="${CSS.escape(focused.dataset.k)}"]`
       : focused.dataset.open ? `[data-open="${CSS.escape(focused.dataset.open)}"]` : focused.dataset.heads ? `[data-heads="${CSS.escape(focused.dataset.heads)}"]`
+        : focused.dataset.place ? `[data-place="${CSS.escape(focused.dataset.place)}"]` : focused.matches('[data-mapplace]') ? '[data-mapplace]'
         : focused.dataset.look ? `[data-look="${focused.dataset.look}"]` : focused.dataset.page ? `[data-page="${focused.dataset.page}"]` : null);
     side.innerHTML = sideHTML();
     for (const h of side.querySelectorAll('[data-half]')) h.indeterminate = true;
@@ -179,9 +206,10 @@ export function viewBook(wid, { only = null } = {}) {
   side.addEventListener('change', (e) => {
     const el = e.target;
     if (el.dataset.place) {
-      if (el.value === 'top') delete s.place[el.dataset.place]; else s.place[el.dataset.place] = el.value;
+      if (el.value === s.mapPlace) delete s.place[el.dataset.place]; else s.place[el.dataset.place] = el.value;
       return changed();
     }
+    if (el.matches('[data-mapplace]')) { s.mapPlace = el.value; return changed(); }
     if (el.id === 'bkTag') {
       const tag = el.value;
       if (!tag) return;
@@ -240,28 +268,55 @@ export function viewBook(wid, { only = null } = {}) {
   });
 
   // ---- the pages
-  let drawing = false, again = false, timer = null;
-  const redraw = () => { clearTimeout(timer); timer = setTimeout(draw, 250); };
+  // A change starts the layout again (after a moment, so a few quick clicks
+  // make one layout): the one under way stops at its next page. While the new
+  // one runs, each page it finishes takes the place of the old one in the
+  // preview, so the first pages are there to see long before a big book is
+  // done; when it's done, pages left over from before go.
+  let timer = null, running = null;
+  const redraw = () => { clearTimeout(timer); if (job) job.id = 'stale'; timer = setTimeout(draw, 250); };
   async function draw() {
-    if (drawing) { again = true; return; }
-    drawing = true;
+    timer = null;
+    const me = { id: String(Math.random()) };
+    const gone = () => job !== me || me.id === 'stale';
+    job = me;
+    await running; // the one before has stopped (at its next page) and cleaned up
+    if (gone()) return;
+    let done, stage = null;
+    running = new Promise((r) => { done = r; });
     main.classList.add('busy');
     try {
       await loadPaged();
       const { root, articles, maps } = await buildBook(wid, s, { only, gm });
-      if (!pagesBox.isConnected) return;
+      if (gone() || !pagesBox.isConnected) return;
       if (!articles.length && !maps.length) {
         pagesBox.innerHTML = '<div class="bk-empty">Nothing chosen yet. Tick some articles or maps.</div>';
         $('#bkCount').textContent = '';
         return;
       }
       const old = pagedStyles();
+      const look = `bk-render look-${s.look}${s.texture ? '' : ' no-texture'}`;
+      // What's shown meanwhile: the pages so far, then the last layout's.
+      let shown = pagesBox.querySelector('.bk-render');
+      if (!shown) { shown = document.createElement('div'); pagesBox.replaceChildren(shown); }
+      shown.className = `${look} ready`;
+      let list = shown.querySelector('.pagedjs_pages');
+      if (!list) { list = document.createElement('div'); list.className = 'pagedjs_pages'; shown.append(list); }
+      for (const pg of list.children) pg.classList.add('bk-old');
+      me.page = (pg, n) => {
+        const copy = pg.cloneNode(true);
+        for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+        const at = list.children[n];
+        if (at) at.replaceWith(copy); else list.append(copy);
+        $('#bkCount').innerHTML = `${icon('book-open-text')} ${n + 1} page${n ? 's' : ''} so far`;
+      };
       const out = document.createElement('div');
-      out.className = `bk-render look-${s.look}${s.texture ? '' : ' no-texture'}`;
+      out.className = look;
+      out.dataset.job = me.id;
       // Laid out out of sight at the top left of the window, not off-screen:
       // Paged.js reads a hidden element's empty box as sitting at 0,0, which
       // it would take for overflow if the pages were off to the left.
-      const stage = document.createElement('div');
+      stage = document.createElement('div');
       stage.className = 'bk-stage';
       stage.append(out);
       pagesBox.append(stage);
@@ -273,16 +328,20 @@ export function viewBook(wid, { only = null } = {}) {
       old.forEach((el) => el.remove());
       // Laid out: stop Paged.js re-checking pages when the preview shrinks them.
       for (const pg of flow.pages || []) { pg.listening = false; pg.removeListeners?.(); }
-      if (!pagesBox.isConnected) return;
+      if (gone() || !pagesBox.isConnected) return;
       out.classList.add('ready');
+      delete out.dataset.job;
       pagesBox.replaceChildren(out);
+      stage = null;
       $('#bkCount').innerHTML = `${icon('book-open-text')} ${flow.total} page${flow.total === 1 ? '' : 's'}`;
     } catch (e) {
-      if (pagesBox.isConnected) pagesBox.innerHTML = `<div class="bk-empty">Couldn’t lay out the pages: ${esc(e.message)}</div>`;
+      // Stopped for a newer layout: the pages it made stay on show until the
+      // newer one replaces them, and its styles go when that one is done.
+      if (!(e instanceof Stale) && pagesBox.isConnected) pagesBox.innerHTML = `<div class="bk-empty">Couldn’t lay out the pages: ${esc(e.message)}</div>`;
     } finally {
-      drawing = false;
-      main.classList.remove('busy');
-      if (again && pagesBox.isConnected) { again = false; draw(); }
+      stage?.remove();
+      if (job === me) { job = null; main.classList.remove('busy'); }
+      done();
     }
   }
 
@@ -345,8 +404,8 @@ export function viewBook(wid, { only = null } = {}) {
   });
 
   $('#bkSave').onclick = async () => {
-    while (drawing || timer && !pagesBox.querySelector('.pagedjs_pages')) await new Promise((r) => setTimeout(r, 100));
-    if (!pagesBox.querySelector('.pagedjs_pages')) return;
+    while (job || timer) await new Promise((r) => setTimeout(r, 100));
+    if (!pagesBox.querySelector('.bk-render > .pagedjs_pages')) return;
     // The browser names the PDF after the page's title. Safari reads it after
     // print() returns, so it's put back once printing is over.
     const title = document.title;
@@ -363,6 +422,7 @@ export function viewBook(wid, { only = null } = {}) {
     closeLB();
     if (restoreTitle) { removeEventListener('afterprint', restoreTitle); restoreTitle = null; }
     clearTimeout(timer);
+    if (job) job.id = 'stale';
     document.body.classList.remove('bk-on');
     pagedStyles().forEach((el) => el.remove());
   };

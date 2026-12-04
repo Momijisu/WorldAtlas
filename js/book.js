@@ -8,9 +8,11 @@
 //   own                 { articleId | mapId: true | false }: starts on a page of its
 //                       own that nothing else shares, against the default (articles
 //                       share pages unless ownPages is on; maps have their own)
-//   place               { mapId: 'top' | 'column' | 'page' }: where a map attached
-//                       to an article goes: across the top of it (the default), in
-//                       one column of it, or on a page of its own after it
+//   mapPlace            'top' | 'column' | 'page': where a map attached to an
+//                       article goes: across the top of it, in one column of it
+//                       (the default), or on a page of its own after it
+//   place               { mapId: 'top' | 'column' | 'page' }: one map's place,
+//                       against mapPlace
 //   skipTypes           templates left out
 //   picks               { articleId: true | false }: an article ticked or unticked
 //                       against its template's choice (empty ones start unticked)
@@ -51,6 +53,7 @@ export function bookSettings(w) {
     texture: b.texture !== false,
     parts: { ...PART_DEFAULTS, ...parts },
     own: { ...(b.own || {}) },
+    mapPlace: Object.hasOwn(PLACES, b.mapPlace) ? b.mapPlace : 'column',
     place: { ...(b.place || {}) },
     skipTypes: [...(b.skipTypes || [])],
     picks: { ...(b.picks || {}) },
@@ -131,7 +134,7 @@ export const droppedFor = (s, a) => new Set([...(s.dropType[parentOf(a.type)] ||
 // Whether an article or map starts on a page that nothing else shares.
 export const ownPage = (s, x, isMap = false) => s.own[x.id] ?? (isMap || s.parts.ownPages);
 export const PLACES = { top: 'Across the top', column: 'In one column', page: 'On its own page' };
-export const placeOf = (s, m) => (Object.hasOwn(PLACES, s.place[m.id]) ? s.place[m.id] : 'top');
+export const placeOf = (s, m) => (Object.hasOwn(PLACES, s.place[m.id]) ? s.place[m.id] : s.mapPlace);
 
 // What the book holds, in order: { articles, maps, withArticle, appendix }.
 // A map goes with the first article in the book it's attached to

@@ -1,5 +1,10 @@
 # What's new
 
+## 1.79.0
+
+- **Maps in one column of their article:** in a PDF, a map attached to an article now sits under its title in one column, its key beneath, with the article running on beside it. "Maps in their articles" on the Book page sets where they all go (in one column, across the top, or on a page of their own), and each article with a map shows the choice under its name, to set it for just that one.
+- **Faster to see changes in a long book:** pages now show in the preview as they're laid out, taking the place of the old ones one by one, and a change made meanwhile starts the layout again at once instead of waiting for the old one to finish.
+
 ## 1.78.0 · 2 December 2026
 
 - **Articles flow on through the columns:** in the Fantasy book look, articles that share pages now run on one after another through the two columns, like a game book, instead of each sitting in its own pair of columns with gaps beside short ones. A title is never left at the bottom of a column or page without its article, and a heading stays with the text under it.
