@@ -6,7 +6,7 @@ import * as store from '../store.js';
 import { TYPES } from '../store.js';
 import { parentOf } from '../templates.js';
 import {
-  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS, ownPage, contents, PLACES, placeOf,
+  LOOKS, PAGES, PARTS, bookSettings, categories, included, isEmpty, headingList, typeHeadings, buildBook, pageCSS, ownPage, contents, PLACES, placeOf, isSpread,
 } from '../book.js';
 import { versionsOf } from '../versions.js';
 import { $, esc } from '../util.js';
@@ -80,7 +80,7 @@ export function viewBook(wid, { only = null } = {}) {
   if (only && single?.worldId !== wid) return null;
   const s = bookSettings(w);
   let gm = false; // never kept: every export starts without secrets
-  const open = new Set(single ? [] : [categories(wid)[0]?.type]); // templates unfolded
+  const open = new Set(single ? [] : [categories(wid, s)[0]?.type]); // templates unfolded
   const openArts = new Set(single ? [single.id] : []); // articles showing their headings
   setTitle(single ? `${single.title} · PDF` : 'Book');
   document.body.classList.add('bk-on');
@@ -118,17 +118,26 @@ export function viewBook(wid, { only = null } = {}) {
     const on = ownPage(s, x, isMap);
     return `<button type="button" class="bk-own${on ? ' on' : ''}" data-own="${esc(x.id)}" data-map="${isMap ? 1 : ''}" aria-pressed="${on}" title="${on ? 'Has a page of its own. Click to let it share a page.' : 'Shares a page with what’s around it. Click to give it a page of its own.'}" aria-label="Page of its own: ${esc(x.title || x.name)}">${icon('file-text')}</button>`;
   };
+  // A map at the back across two facing pages, or not.
+  const spreadBtn = (m) => {
+    const on = isSpread(s, m);
+    return `<button type="button" class="bk-own${on ? ' on' : ''}" data-spread="${esc(m.id)}" aria-pressed="${on}" title="${on ? 'Across two facing pages. Click for one page.' : 'On one page. Click to spread it across two facing pages.'}" aria-label="Across two pages: ${esc(m.name)}">${icon('book-open-text')}</button>`;
+  };
   const placeSel = (m, at) => `<select class="bk-place small" data-place="${esc(m.id)}" title="Attached to “${esc(at.title)}”" aria-label="Where “${esc(m.name)}” goes in “${esc(at.title)}”">${Object.entries(PLACES).map(([k, l]) => `<option value="${k}" ${placeOf(s, m) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   // Under an article with its map in the book: where the map goes, there too.
   let artMaps = new Map(); // articleId → [map], set by sideHTML
   const mapLine = (a) => (artMaps.get(a.id) || []).map((m) => `<div class="bk-attached bk-mapline">${icon('map-trifold')} <span class="t">${esc(m.name)}</span>${placeSel(m, a)}</div>`).join('');
+
+  // Templates, and articles within one, are put in the book's order by dragging
+  // their grips (or the arrow keys on one): see "reordering" below.
+  const grip = (k, label) => `<button type="button" class="bk-grip" data-grip="${esc(k)}" aria-label="Move ${esc(label)}" title="Drag to change where it goes in the book, or use the arrow keys">${icon('dots-six-vertical')}</button>`;
 
   function articleRow(a) {
     const on = included(s, a);
     const heads = headingList(a.body);
     const dropped = heads.filter((h) => !on || (s.dropType[parentOf(a.type)] || []).concat(s.dropArt[a.id] || []).map(norm).includes(norm(h.text))).length;
     const shown = openArts.has(a.id);
-    return `<li><div class="bk-row${on ? '' : ' off'}"><label>${cb(`a:${a.id}`, on)}<span class="t">${esc(a.title)}</span></label>
+    return `<li data-art="${esc(a.id)}"><div class="bk-row${on ? '' : ' off'}">${single ? '' : grip('a:' + a.id, a.title)}<label>${cb(`a:${a.id}`, on)}<span class="t">${esc(a.title)}</span></label>
       ${on && !single ? ownBtn(a) : ''}${heads.length && on ? `<button type="button" class="bk-chip" data-heads="${a.id}" aria-expanded="${shown}">${dropped ? `${heads.length - dropped} of ${heads.length} headings` : 'all headings'}</button>`
         : isEmpty(a) ? '<span class="n">empty</span>' : ''}</div>
       ${on && !single ? mapLine(a) : ''}
@@ -140,7 +149,7 @@ export function viewBook(wid, { only = null } = {}) {
     const isOpen = open.has(c.type);
     const th = typeHeadings(c.articles).filter((h) => h.count > 1 || c.articles.length === 1);
     const drop = new Set((s.dropType[c.type] || []).map(norm));
-    return `<li><div class="bk-row${inc ? '' : ' off'}">${car('t:' + c.type, isOpen, c.t.plural)}<label>${cb(`t:${c.type}`, inc === c.articles.length, inc && inc < c.articles.length ? 'data-half' : '')}<span class="ti">${icon(c.t.icon || 'file-text')}</span><span class="t">${esc(c.t.plural)}</span></label>
+    return `<li data-type="${esc(c.type)}"><div class="bk-row${inc ? '' : ' off'}">${grip('t:' + c.type, c.t.plural)}${car('t:' + c.type, isOpen, c.t.plural)}<label>${cb(`t:${c.type}`, inc === c.articles.length, inc && inc < c.articles.length ? 'data-half' : '')}<span class="ti">${icon(c.t.icon || 'file-text')}</span><span class="t">${esc(c.t.plural)}</span></label>
       <span class="n">${inc === c.articles.length ? inc : `${inc} of ${c.articles.length}`}</span></div>
       ${isOpen ? `${th.length && inc ? `<div class="bk-cat-heads"><div class="lbl">Headings in every ${esc(c.t.label.toLowerCase())}</div>
         ${th.map((h) => `<div class="bk-row${drop.has(norm(h.text)) ? ' off' : ''}"><label>${cb(`th:${c.type}:${norm(h.text)}`, !drop.has(norm(h.text)))} <span class="t">${esc(h.text)}</span></label><span class="n">${h.count}</span></div>`).join('')}</div>` : ''}
@@ -148,7 +157,7 @@ export function viewBook(wid, { only = null } = {}) {
   }
 
   function sideHTML() {
-    const cats = categories(wid);
+    const cats = categories(wid, s);
     const all = cats.flatMap((c) => c.articles);
     const allMaps = store.mapsOf(wid).sort((x, y) => x.name.localeCompare(y.name));
     const c = contents(wid, s);
@@ -156,22 +165,24 @@ export function viewBook(wid, { only = null } = {}) {
     const at = new Map([...c.withArticle].map(([aid, ms]) => [ms[0].id, store.article(aid)]));
     const tags = [...new Set(all.flatMap((a) => a.tags || []))].sort((x, y) => x.localeCompare(y));
     const anyVersions = (single ? [single] : all).some((a) => versionsOf(a));
-    const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'index', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'ownPages'];
+    const parts = single ? ['pictures', 'rels', ...(anyVersions ? ['versions'] : [])] : ['cover', 'toc', 'timeline', 'index', 'pictures', 'rels', ...(anyVersions ? ['versions'] : []), 'ownPages', 'typePage'];
     return `${single ? `<div class="bk-sec"><div class="field-label">Headings</div>
         ${headingList(single.body).length ? headsHTML(single).replace('class="bk-heads"', 'class="bk-heads" style="margin-left:0"') : '<p class="muted small">This article has no headings.</p>'}
         <p class="small" style="margin:.7rem 0 0"><a href="#/w/${wid}/book">${icon('books')} A book of the whole world</a></p></div>`
       : `<div class="bk-sec"><div class="field-label">Articles <small>${all.filter((a) => included(s, a)).length} of ${all.length}</small></div>
         <ul class="bk-tree">
           ${allMaps.length ? `<li><div class="bk-row${s.parts.maps ? '' : ' off'}">${car('maps', open.has('maps'), 'Maps')}<label>${cb('maps', s.parts.maps && allMaps.some((m) => !s.skipMaps.includes(m.id)))}<span class="ti">${icon('map-trifold')}</span><span class="t">Maps</span></label><span class="n">${allMaps.length}</span></div>
-            ${open.has('maps') ? `<ul>${allMaps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? (at.get(m.id) ? placeSel(m, at.get(m.id)) : ownBtn(m, true)) : ''}</div>
+            ${open.has('maps') ? `<ul>${allMaps.map((m) => `<li><div class="bk-row${s.parts.maps && !s.skipMaps.includes(m.id) ? '' : ' off'}"><label>${cb(`m:${m.id}`, s.parts.maps && !s.skipMaps.includes(m.id))}<span class="t">${esc(m.name)}</span></label>${s.parts.maps && !s.skipMaps.includes(m.id) ? (at.get(m.id) ? placeSel(m, at.get(m.id)) : spreadBtn(m) + (isSpread(s, m) ? '' : ownBtn(m, true))) : ''}</div>
               ${s.parts.maps && !s.skipMaps.includes(m.id) && at.get(m.id) ? `<div class="bk-attached">${icon('link-simple')} In “${esc(at.get(m.id).title)}”</div>` : ''}</li>`).join('')}</ul>` : ''}</li>` : ''}
           ${cats.map(catHTML).join('')}
         </ul>
         <div class="actions left" style="margin-top:.5rem">
           ${tags.length ? `<select id="bkTag" class="small" aria-label="Choose articles by tag"><option value="">By tag…</option>${tags.map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join('')}</select>` : ''}
-          <button type="button" class="btn small quiet" data-all>Select all</button><button type="button" class="btn small quiet" data-none>None</button></div></div>`}
+          <button type="button" class="btn small quiet" data-all>Select all</button><button type="button" class="btn small quiet" data-none>None</button>
+          ${s.order.types.length || Object.keys(s.order.arts).length ? '<button type="button" class="btn small quiet" data-az title="Put templates and articles back in their usual order">Back to A–Z</button>' : ''}</div>
+        <p class="muted small bk-hint">Drag ${icon('dots-six-vertical')} to change the order.</p></div>`}
       <div class="bk-sec"><div class="field-label">Also include</div>
-        <div class="bk-opts">${parts.map((p) => `<label class="check${p === 'ownPages' ? ' wide' : ''}">${cb('p:' + p, s.parts[p])} ${PARTS[p]}</label>`).join('')}</div>
+        <div class="bk-opts">${parts.map((p) => `<label class="check${p === 'ownPages' || p === 'typePage' ? ' wide' : ''}">${cb('p:' + p, s.parts[p])} ${PARTS[p]}</label>`).join('')}</div>
         ${!single && s.parts.maps && artMaps.size ? `<label class="bk-mapplace">Maps in their articles <select class="small" data-mapplace>${Object.entries(PLACES).map(([k, l]) => `<option value="${k}" ${s.mapPlace === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         <label class="check secret-opt">${cb('gm', gm)} <span>Secrets &amp; GM notes<small>Leave off for a copy for players.</small></span></label></div>
       <div class="bk-sec"><div class="field-label">Look</div>
@@ -184,7 +195,7 @@ export function viewBook(wid, { only = null } = {}) {
     const focused = document.activeElement?.closest?.('#bkSide') ? document.activeElement : null;
     const key = focused && (focused.dataset.k ? `[data-k="${CSS.escape(focused.dataset.k)}"]`
       : focused.dataset.open ? `[data-open="${CSS.escape(focused.dataset.open)}"]` : focused.dataset.heads ? `[data-heads="${CSS.escape(focused.dataset.heads)}"]`
-        : focused.dataset.place ? `[data-place="${CSS.escape(focused.dataset.place)}"]` : focused.matches('[data-mapplace]') ? '[data-mapplace]'
+        : focused.dataset.grip ? `[data-grip="${CSS.escape(focused.dataset.grip)}"]` : focused.dataset.spread ? `[data-spread="${CSS.escape(focused.dataset.spread)}"]` : focused.dataset.place ? `[data-place="${CSS.escape(focused.dataset.place)}"]` : focused.matches('[data-mapplace]') ? '[data-mapplace]'
         : focused.dataset.look ? `[data-look="${focused.dataset.look}"]` : focused.dataset.page ? `[data-page="${focused.dataset.page}"]` : null);
     side.innerHTML = sideHTML();
     for (const h of side.querySelectorAll('[data-half]')) h.indeterminate = true;
@@ -255,6 +266,8 @@ export function viewBook(wid, { only = null } = {}) {
       if (ownPage(s, x, isMap) !== next) s.own[id] = next;
       return changed();
     }
+    const sp = e.target.closest('[data-spread]');
+    if (sp) { const id = sp.dataset.spread; if (s.place[id] === 'spread') delete s.place[id]; else s.place[id] = 'spread'; return changed(); }
     const o = e.target.closest('[data-open]');
     if (o) { const k = o.dataset.open.replace(/^t:/, ''); open.has(k) ? open.delete(k) : open.add(k); return drawSide(); }
     const h = e.target.closest('[data-heads]');
@@ -264,7 +277,50 @@ export function viewBook(wid, { only = null } = {}) {
     const p = e.target.closest('[data-page]');
     if (p) { s.page = p.dataset.page; return changed(); }
     if (e.target.closest('[data-all]')) { s.skipTypes = []; s.picks = {}; if (store.mapsOf(wid).length) { s.parts.maps = true; s.skipMaps = []; } return changed(); }
-    if (e.target.closest('[data-none]')) { s.skipTypes = categories(wid).map((c) => c.type); s.picks = {}; s.parts.maps = false; return changed(); }
+    if (e.target.closest('[data-az]')) { s.order = { types: [], arts: {} }; return changed(); }
+    if (e.target.closest('[data-none]')) { s.skipTypes = categories(wid, s).map((c) => c.type); s.picks = {}; s.parts.maps = false; return changed(); }
+  });
+
+  // ---- reordering: drag a grip, or focus it and use the arrow keys. A
+  // template moves among the templates, an article within its template.
+  const rowOf = (g) => g.closest('li[data-type], li[data-art]');
+  const peers = (row) => [...row.parentElement.children].filter((r) => r.matches(row.dataset.type ? '[data-type]' : '[data-art]'));
+  const reordered = (row) => {
+    const list = peers(row);
+    if (row.dataset.type) s.order.types = list.map((r) => r.dataset.type);
+    else s.order.arts[row.parentElement.closest('li[data-type]').dataset.type] = list.map((r) => r.dataset.art);
+    changed();
+  };
+  side.addEventListener('keydown', (e) => {
+    const g = e.target.closest('[data-grip]');
+    if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const row = rowOf(g), list = peers(row), i = list.indexOf(row);
+    const sib = list[i + (e.key === 'ArrowUp' ? -1 : 1)];
+    if (!sib) return;
+    if (e.key === 'ArrowUp') sib.before(row); else sib.after(row);
+    g.focus(); // moving the row takes the focus away
+    reordered(row);
+  });
+  side.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('[data-grip]');
+    if (!g || e.button !== 0) return;
+    e.preventDefault();
+    const row = rowOf(g);
+    const key = () => peers(row).map((r) => r.dataset.type || r.dataset.art).join();
+    const before = key();
+    row.classList.add('dragging');
+    const move = (ev) => {
+      const list = peers(row);
+      const over = list.find((r) => r !== row && ev.clientY < r.getBoundingClientRect().top + r.firstElementChild.offsetHeight / 2);
+      if (over) { if (over !== list[list.indexOf(row) + 1]) over.before(row); } else if (list.at(-1) !== row) list.at(-1).after(row);
+    };
+    const up = () => {
+      row.classList.remove('dragging');
+      document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+      if (key() !== before) reordered(row);
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
   });
 
   // ---- the pages

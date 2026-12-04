@@ -54,6 +54,10 @@ vendor/               marked, DOMPurify, Paged.js 0.4.3 (paged.min.js, MIT), liv
 tests/                browser tests
 ```
 
+### Writing a book's print styles
+
+Paged.js (which lays out a book's pages) reads `css/print/*.css` itself. Some selectors don't survive it: it rejects `:is()`, and it rewrites any selector with `+` (an element right after another) as a bare attribute selector, which loses to most other rules. Mark such elements with a class in `js/book.js` instead (as the infobox's `.top` rows are). Paged.js does a calc() with page margins, so write a zero margin with a unit (`0mm`).
+
 ## Tests
 
 `tests/run.sh` runs the browser tests. It needs Node with Playwright and Chromium, and serves the app on port 8766 if nothing is running there already.
@@ -84,7 +88,7 @@ What they cover:
 - relationships: their order (`relations-order`), Inventor of (`relations-invented`), deputies on organisation charts (`relations-deputy`), and infobox fields filled from them (`infobox-relations`);
 - templates of your own, changes to built-in ones, and outlines (`templates-custom`);
 - an assistant's import with pictures, opened as a .world file (`import-package`);
-- PDF export: the Book page, contents page numbers, secrets left out, leaving out templates, articles and headings, links, hidden pins, maps in their articles (in a column, across the top or on their own page), looks and page sizes, pages shown as they're laid out and a change stopping the layout under way, printing only the pages (`book`);
+- PDF export: the Book page, contents page numbers, secrets left out, leaving out templates, articles and headings, links, hidden pins, the book's order (dragging templates and articles), each template on a new page, maps in their articles (in a column, across the top or on their own page) and across two facing pages, infobox rows, looks and page sizes, pages shown as they're laid out and a change stopping the layout under way, printing only the pages (`book`);
 - the right-click menu (`contextmenu`).
 
 The tests draw their own test map (`tests/lib.js`).

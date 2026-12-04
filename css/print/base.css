@@ -55,7 +55,9 @@
 .pa-box dt, .pa-box dd { padding: 1.3mm 0; border-top: .5pt solid var(--line); margin: 0; }
 .pa-box dt { font: 500 6.8pt/2 var(--side); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); padding-right: 3mm; }
 .pa-box .ib-sec { grid-column: 1 / -1; font: 500 6.5pt var(--side); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); padding: 2.5mm 0 .8mm; border-top: .5pt solid var(--line); }
-.pa-box .ib-sec + dt, .pa-box .ib-sec + dt + dd { border-top: 0; }
+/* no rule above the box's first row, or a row under a section's name (.top, js/book.js) */
+.pa-box dt.top, .pa-box dd.top, .pa-box .ib-sec.top { border-top: 0; }
+.pa-box .ib-sec.top { padding-top: 0; }
 .pa-tags { margin-top: 2mm; font: 8pt var(--side); color: var(--soft); }
 .pa .lead { font: italic 500 13.5pt/1.4 var(--head); color: var(--ink2); margin: 0 0 4mm; }
 .pa .prose { font: 10.5pt/1.6 var(--body); color: var(--ink); }
@@ -99,6 +101,24 @@
 .pa-map.in-col .pm-img.map-box { --inv: .6; }
 .pm-img .region { vector-effect: non-scaling-stroke; }
 .pm-img .pin { pointer-events: none; }
+/* a map across two facing pages: from a left-hand page, each half as large
+   as fits its page (--hmax tall at most), the two meeting at the fold */
+.pm.spread { break-before: left; margin-top: 0; --hmax: 215mm; }
+.pm-half { break-inside: avoid; }
+.pm-half.right { break-before: page; }
+/* the two pages have no margin at the fold, so the halves meet there */
+.pm-half.left { page: spreadleft; }
+.pm-half.right { page: spreadright; }
+@page spreadleft { margin-right: 0mm; }
+@page spreadright { margin-left: 0mm; } /* 0mm: Paged.js works margins out with calc(), which takes no bare 0 */
+.pm-spread-head { height: 19mm; }
+.pm.spread .pm-img { width: min(100%, calc(var(--hmax) * var(--r, 1.4) / 2)); max-width: none; aspect-ratio: calc(var(--r, 1.4) / 2); overflow: hidden; }
+.pm-half.left .pm-img { margin: 0 0 0 auto; }
+.pm-half.right .pm-img { margin: 0 auto 0 0; }
+.pm.spread .pm-img img { width: 100%; height: 100%; max-height: none; object-fit: cover; border: 0; box-shadow: none; }
+.pm-half.left .pm-img img { object-position: left center; }
+.pm-half.right .pm-img img { object-position: right center; }
+.pm-half.right .pm-key { margin-left: 16mm; }
 /* the key, grouped as on the map page */
 .pm-key { columns: 3; column-gap: 7mm; margin: 5mm 0 0; font: 9.5pt/1.45 var(--body); }
 .pm-group { break-inside: avoid-column; margin-bottom: 2.5mm; }
@@ -129,6 +149,8 @@
 /* Articles sharing pages run on in one flow, each after the last. */
 .pa-run { break-before: auto; margin-top: 11mm; }
 .own + .pa-run, .pt + .pa-run, .pc + .pa-run { break-before: page; margin-top: 0; }
+/* each template starting a new page (parts.typePage) */
+.pa.type-start, .pa-run.type-start { break-before: page; margin-top: 0; }
 .pa-run > .pa:first-child { margin-top: 0; }
 
 /* index */
@@ -144,7 +166,7 @@
 .pix li a { display: flex; align-items: baseline; gap: 1.5mm; color: var(--ink); text-decoration: none; }
 .pix li a i { flex: 1; border-bottom: .7pt dotted var(--soft); }
 .pix li a::after { content: target-counter(attr(href), page); font-variant-numeric: tabular-nums; }
-.pix small { font: 7pt var(--side); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+.pix small { font: 7pt var(--side); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); padding-right: 3mm; }
 .pix em { color: var(--soft); }
 
 /* Pages are the same on every device: undo the app's narrow-screen layouts. */

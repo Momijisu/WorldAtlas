@@ -41,6 +41,13 @@ run('book: export a PDF', async ({ newPage }) => {
     return { shown: getComputedStyle(a, '::after').content, page: target?.closest('.pagedjs_page')?.dataset.pageNumber, first: target?.querySelector('h1')?.textContent, articles: [...document.querySelectorAll('.pt li a')].some((x) => x.textContent.includes('Queen Ysolde')) };
   });
   check('the contents list gives the page each template starts on, not every article', num.page && /^counter\(target-counter-/.test(num.shown) && num.first === 'Ilsabet of the Marches' && !num.articles, num);
+  const box = await p.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.pagedjs_pages .pa-box dl')];
+    const firstRows = boxes.flatMap((dl) => [...dl.children].filter((el, i, l) => i === 0 || l[i - 1].classList.contains('ib-sec') || (el.tagName === 'DD' && (i === 1 || l[i - 2]?.classList.contains('ib-sec')))));
+    const apart = boxes.every((dl) => [...dl.querySelectorAll('dt')].every((dt) => dt.nextElementSibling.getBoundingClientRect().left >= dt.getBoundingClientRect().right - 1 && dt.scrollWidth <= dt.clientWidth + 1 && parseFloat(getComputedStyle(dt).paddingRight) > 0));
+    return { boxes: boxes.length, ruled: firstRows.filter((el) => parseFloat(getComputedStyle(el).borderTopWidth) > 0).length, apart };
+  });
+  check('an infobox has no rule above its first row or under a section’s name, and its labels stand apart from their values', box.boxes > 3 && !box.ruled && box.apart, box);
   check('secrets are left out by default', !(await text()).includes('floating engine is failing'));
 
   // ---- links
@@ -167,6 +174,7 @@ run('book: export a PDF', async ({ newPage }) => {
   check('“Maps in their articles” sets where every attached map goes', c.wide && !c.col && (await book()).mapPlace === 'top', c);
   await p.selectOption('[data-mapplace]', 'column');
   await settled();
+  check('…and across two pages is a choice for it too', await p.$(`[data-place="${mid}"] option[value="spread"]`) !== null);
   await p.selectOption(`.bk-tree > li > ul [data-place="${mid}"]`, 'page');
   await settled();
   o = await order();
@@ -180,6 +188,61 @@ run('book: export a PDF', async ({ newPage }) => {
   await p.click(`[data-own="${mid}"]`);
   await settled();
   check('…unless marked to share one', await p.evaluate(() => document.querySelector('.pagedjs_pages .pm') && !document.querySelector('.pagedjs_pages .pm.own')));
+  await p.click(`[data-own="${mid}"]`);
+  // across two facing pages
+  await p.click(`[data-spread="${mid}"]`);
+  await settled();
+  const spread = await p.evaluate(() => {
+    const all = [...document.querySelectorAll('.pagedjs_page')];
+    const l = document.querySelector('.pagedjs_pages .pm-half.left'), r = document.querySelector('.pagedjs_pages .pm-half.right');
+    const lp = l?.closest('.pagedjs_page'), rp = r?.closest('.pagedjs_page');
+    const edge = (pg, side) => Math.abs(pg.querySelector('.pm-img').getBoundingClientRect()[side] - pg.getBoundingClientRect()[side]) < 2;
+    return { left: lp?.classList.contains('pagedjs_left_page'), next: all.indexOf(rp) === all.indexOf(lp) + 1, fold: lp && edge(lp, 'right') && edge(rp, 'left'),
+      pins: (l?.querySelectorAll('.pin').length || 0) + (r?.querySelectorAll('.pin').length || 0), key: !!r?.querySelector('.pm-key'), title: l?.querySelector('h1')?.textContent };
+  });
+  const shownPins = await store(p, (s, [w, id]) => (s.map(id).pins || []).filter((x) => !x.hide).length, [wid, mid]);
+  check('a map can go across two facing pages: from a left-hand page, its halves meeting at the fold, each with its own markers, the key after', spread.left && spread.next && spread.fold && spread.pins === shownPins && spread.key && !!spread.title, { spread, shownPins });
+  await p.waitForTimeout(700);
+  check('…kept with the world', (await book()).place?.[mid] === 'spread');
+  await p.click(`[data-spread="${mid}"]`);
+  await settled();
+  check('…and back on one page', !await p.$('.pagedjs_pages .pm.spread') && !((await book()).place || {})[mid]);
+
+  // ---- the book's order: drag (or arrow keys on) a grip
+  const titles = () => p.evaluate(() => [...document.querySelectorAll('.pagedjs_pages .pa-head h1')].map((h) => h.textContent));
+  let ts = await titles();
+  check('articles start in A–Z order within their template', ts.indexOf('Prince Corin') + 1 === ts.indexOf('Queen Ysolde'), ts);
+  await p.focus(`[data-grip="a:${ids['Queen Ysolde']}"]`);
+  await p.keyboard.press('ArrowUp');
+  await settled();
+  ts = await titles();
+  check('an article’s grip and ↑ move it up in the book', ts.indexOf('Queen Ysolde') + 1 === ts.indexOf('Prince Corin') && await p.evaluate((id) => document.activeElement?.dataset.grip === 'a:' + id, ids['Queen Ysolde']), ts);
+  await p.waitForTimeout(700);
+  check('…kept with the world', ((await book()).order?.arts?.character || []).indexOf(ids['Queen Ysolde']) === 3, (await book()).order);
+  // templates, by dragging: Locations above Characters
+  const tocOrder = () => p.evaluate(() => [...document.querySelectorAll('.pagedjs_pages .pt ol:first-of-type li')].map((l) => l.textContent.trim()));
+  check('Characters come first to start with', (await tocOrder())[0] === 'Characters', await tocOrder());
+  const from = await p.locator('[data-grip="t:location"]').boundingBox();
+  const to = await p.locator('li[data-type="character"] > .bk-row').boundingBox();
+  await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(from.x + 5, to.y + 2, { steps: 8 });
+  await p.mouse.up();
+  await settled();
+  const toc = await tocOrder();
+  check('dragging a template’s grip moves it, and its articles, in the book and its contents', toc[0] === 'Locations' && toc[1] === 'Characters' && (await titles())[0] === 'Gloamwood', toc);
+  // each template starts a new page
+  const starts = () => p.evaluate(() => [...document.querySelectorAll('.pagedjs_pages .type-start')].map((x) => { const pg = x.closest('.pagedjs_page'); return pg.querySelector('.pa-head') === x.querySelector('.pa-head'); }));
+  let st = await starts();
+  check('each template starts a new page', st.length > 3 && st.every(Boolean), st);
+  await p.click('[data-k="p:typePage"]');
+  await settled();
+  check('…unless that’s turned off', !(await starts()).length && (await book()).parts.typePage === false);
+  await p.click('[data-k="p:typePage"]');
+  await p.click('[data-az]');
+  await settled();
+  ts = await titles();
+  check('“Back to A–Z” puts them back in their usual order', (await tocOrder())[0] === 'Characters' && ts.indexOf('Prince Corin') + 1 === ts.indexOf('Queen Ysolde') && !await p.$('[data-az]'), ts);
 
   // ---- the index
   const ix = await p.evaluate(() => {

@@ -4,15 +4,20 @@
 // What goes in is kept with the world as world.book, so it syncs:
 //   look, page          'tome' | 'ink' | 'app', 'letter' | 'a4'
 //   texture             false: plain pages for a look with a texture (the Fantasy book's parchment)
-//   parts               { cover, toc, maps, timeline, pictures, rels, versions, ownPages, index }
+//   parts               { cover, toc, maps, timeline, pictures, rels, versions, ownPages, typePage, index }
+//                       (typePage: each template's articles start on a new page)
+//   order               { types: [type, …], arts: { type: [articleId, …] } }: the
+//                       order chosen for templates, and for articles within one;
+//                       those not listed (new ones) follow in the usual order
 //   own                 { articleId | mapId: true | false }: starts on a page of its
 //                       own that nothing else shares, against the default (articles
 //                       share pages unless ownPages is on; maps have their own)
 //   mapPlace            'top' | 'column' | 'page': where a map attached to an
 //                       article goes: across the top of it, in one column of it
 //                       (the default), or on a page of its own after it
-//   place               { mapId: 'top' | 'column' | 'page' }: one map's place,
-//                       against mapPlace
+//   place               { mapId: 'top' | 'column' | 'page' | 'spread' }: one map's
+//                       place, against mapPlace; 'spread' (any map, in an article
+//                       or not): across two facing pages, from a left-hand one
 //   skipTypes           templates left out
 //   picks               { articleId: true | false }: an article ticked or unticked
 //                       against its template's choice (empty ones start unticked)
@@ -40,8 +45,8 @@ export const LOOKS = {
   app: { label: 'As in the app', css: 'css/print/app.css', page: 'a4' },
 };
 export const PAGES = { a4: 'A4', letter: 'Letter' };
-export const PARTS = { cover: 'Cover', toc: 'Contents', maps: 'Maps and keys', timeline: 'Timeline', index: 'Index', pictures: 'Pictures', rels: 'Relationships', versions: 'Every version', ownPages: 'Every article on a page of its own' };
-const PART_DEFAULTS = { cover: true, toc: true, maps: true, timeline: false, index: true, pictures: true, rels: true, versions: false, ownPages: false };
+export const PARTS = { cover: 'Cover', toc: 'Contents', maps: 'Maps and keys', timeline: 'Timeline', index: 'Index', pictures: 'Pictures', rels: 'Relationships', versions: 'Every version', ownPages: 'Every article on a page of its own', typePage: 'Each template starts a new page' };
+const PART_DEFAULTS = { cover: true, toc: true, maps: true, timeline: false, index: true, pictures: true, rels: true, versions: false, ownPages: false, typePage: true };
 
 export function bookSettings(w) {
   const b = w?.book || {};
@@ -55,6 +60,7 @@ export function bookSettings(w) {
     own: { ...(b.own || {}) },
     mapPlace: Object.hasOwn(PLACES, b.mapPlace) ? b.mapPlace : 'column',
     place: { ...(b.place || {}) },
+    order: { types: [...(b.order?.types || [])], arts: structuredClone(b.order?.arts || {}) },
     skipTypes: [...(b.skipTypes || [])],
     picks: { ...(b.picks || {}) },
     skipMaps: [...(b.skipMaps || [])],
@@ -67,13 +73,21 @@ const norm = (s) => String(s || '').replace(/[*_`~]/g, '').trim().toLowerCase();
 export const isEmpty = (a) => !a.summary?.trim() && !a.body?.trim() && !a.image && !Object.values(a.fields || {}).some((v) => String(v ?? '').trim());
 
 // The templates as the world's sidebar lists them (sub-templates, like
-// Settlements under Locations, with their parent), each with its articles A–Z.
-export function categories(wid) {
+// Settlements under Locations, with their parent), each with its articles A–Z;
+// given a book's settings, in the order chosen for it (s.order).
+export function categories(wid, s = null) {
   const w = store.world(wid);
   const arts = store.articlesOf(wid);
-  return codexOf(w, arts, { all: true }).map(([type, t]) => ({
-    type, t, articles: arts.filter((a) => familyOf(type).includes(a.type)).sort((x, y) => x.title.localeCompare(y.title)),
+  const cats = codexOf(w, arts, { all: true }).map(([type, t]) => ({
+    type, t, articles: ordered(arts.filter((a) => familyOf(type).includes(a.type)).sort((x, y) => x.title.localeCompare(y.title)), (a) => a.id, s?.order.arts[type]),
   })).filter((c) => c.articles.length);
+  return ordered(cats, (c) => c.type, s?.order.types);
+}
+// The list with those named in order first (in that order), the rest after as they were.
+function ordered(list, key, order) {
+  if (!order?.length) return list;
+  const at = new Map(order.map((k, i) => [k, i]));
+  return list.map((x, i) => [x, at.get(key(x)) ?? order.length + i]).sort((x, y) => x[1] - y[1]).map(([x]) => x);
 }
 
 export const included = (s, a) => s.picks[a.id] ?? (!s.skipTypes.includes(parentOf(a.type)) && !isEmpty(a));
@@ -133,7 +147,7 @@ export const droppedFor = (s, a) => new Set([...(s.dropType[parentOf(a.type)] ||
 
 // Whether an article or map starts on a page that nothing else shares.
 export const ownPage = (s, x, isMap = false) => s.own[x.id] ?? (isMap || s.parts.ownPages);
-export const PLACES = { top: 'Across the top', column: 'In one column', page: 'On its own page' };
+export const PLACES = { top: 'Across the top', column: 'In one column', page: 'On its own page', spread: 'Across two pages' };
 export const placeOf = (s, m) => (Object.hasOwn(PLACES, s.place[m.id]) ? s.place[m.id] : s.mapPlace);
 
 // What the book holds, in order: { articles, maps, withArticle, appendix }.
@@ -142,7 +156,7 @@ export const placeOf = (s, m) => (Object.hasOwn(PLACES, s.place[m.id]) ? s.place
 // it. The rest go at the back (appendix).
 export function contents(wid, s, only) {
   const articles = only ? [store.article(only)].filter(Boolean)
-    : categories(wid).flatMap((c) => c.articles.filter((a) => included(s, a)));
+    : categories(wid, s).flatMap((c) => c.articles.filter((a) => included(s, a)));
   const maps = only || !s.parts.maps ? [] : store.mapsOf(wid).filter((m) => !s.skipMaps.includes(m.id)).sort((x, y) => x.name.localeCompare(y.name));
   const withArticle = new Map(), placed = new Set();
   for (const a of articles) {
@@ -170,13 +184,23 @@ function infobox(wid, a, s, cal) {
   if (!pic && !date && !sections.some((x) => x.entries.length)) return '';
   return `<aside class="pa-box">
     ${pic ? `<img class="pa-pic" data-img="${esc(a.image)}" alt="">` : ''}
-    <dl>${date ? `<dt>Date</dt><dd>${esc(date)}</dd>` : ''}
-    ${sections.map((sec) => `${sections.length > 1 && sec.entries.length ? `<div class="ib-sec">${esc(sec.name)}</div>` : ''}${sec.entries.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${renderInline(v, wid)}</dd>`).join('')}`).join('')}</dl>
+    <dl>${(() => {
+      // .top: a row with no rule above it (the box's first, or one under a
+      // section's name). Marked here: Paged.js turns a "+" in a selector
+      // into one that the looks' own rules outweigh.
+      let first = true;
+      const row = (k, v) => { const c = first ? ' class="top"' : ''; first = false; return `<dt${c}>${k}</dt><dd${c}>${v}</dd>`; };
+      return `${date ? row('Date', esc(date)) : ''}${sections.map((sec) => {
+        const head = sections.length > 1 && sec.entries.length ? `<div class="ib-sec${first ? ' top' : ''}">${esc(sec.name)}</div>` : '';
+        if (head) first = true;
+        return head + sec.entries.map(([k, v]) => row(esc(k), renderInline(v, wid))).join('');
+      }).join('')}`;
+    })()}</dl>
     ${(a.tags || []).length ? `<div class="pa-tags">${a.tags.map((x) => '#' + esc(x)).join(' ')}</div>` : ''}
   </aside>`;
 }
 
-function articleHTML(wid, art, s, cal, gm, topMaps = '') {
+function articleHTML(wid, art, s, cal, gm, topMaps = '', first = false) {
   const t = TYPES[art.type] || TYPES.article;
   const drop = droppedFor(s, art);
   const vers = versionsOf(art);
@@ -190,7 +214,7 @@ function articleHTML(wid, art, s, cal, gm, topMaps = '') {
   // else the summary), so it never ends a column or page on its own.
   // The article's link target is its opening, not the section: if the opening
   // moves on to the next page, links and page numbers follow it there.
-  return `<section class="pa${ownPage(s, art) ? ' own' : ''}">
+  return `<section class="pa${ownPage(s, art) ? ' own' : ''}${first ? ' type-start' : ''}">
     <div class="pa-open${/class="pa-map"/.test(topMaps) ? ' wide' : ''}" id="${ID(art)}"><header class="pa-head">${nameTag(wid)}<div class="pa-type">${esc(t.label)}${vers ? ` · ${esc(version.name || '')}` : ''}</div><h1>${esc(a.title)}</h1>
       ${a.aliases?.length ? `<div class="pa-aka">Also known as ${a.aliases.map((x) => `<b>${esc(x)}</b>`).join(', ')}</div>` : ''}</header>
     ${topMaps || box || lead}</div>
@@ -213,30 +237,62 @@ function articleHTML(wid, art, s, cal, gm, topMaps = '') {
 // aren't drawn (the picture names them already) but stay in the key.
 // top: in the article it's attached to, under its title: 'top' across the
 // columns, 'column' in one of them.
+export const isSpread = (s, m) => s.place[m.id] === 'spread';
+
 function mapHTML(wid, m, s, label, { attached = false, top = null } = {}) {
+  if (!top && isSpread(s, m)) return spreadHTML(wid, m, s, label);
+  return `${top ? `<div class="pa-map${top === 'column' ? ' in-col' : ''}" id="${MID(m)}"><div class="pm-top">` : `<section class="pm${attached || ownPage(s, m, true) ? ' own' : ''}" id="${MID(m)}">${nameTag(wid)}<div class="pm-top"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1>`}
+    ${mapBox(wid, m)}</div>
+    ${mapKey(wid, m)}
+  ${top ? '</div>' : '</section>'}`;
+}
+
+// A map across two facing pages: its title and the left half of the picture
+// on a left-hand page, the right half (and the key) on the right-hand page
+// opposite. Each half is drawn with only its own places and names, so nothing
+// crosses the edge of a page. The picture's shape (--r) is set once it's loaded.
+function spreadHTML(wid, m, s, label) {
+  return `<section class="pm spread" id="${MID(m)}">${nameTag(wid)}
+    <div class="pm-half left"><div class="pm-spread-head"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1></div>${mapBox(wid, m, 'left')}</div>
+    <div class="pm-half right"><div class="pm-spread-head"></div>${mapBox(wid, m, 'right')}${mapKey(wid, m)}</div>
+  </section>`;
+}
+
+// The map's picture with its places, regions and names drawn over it; half:
+// 'left' or 'right' for one half of it.
+function mapBox(wid, m, half = null) {
+  const numbered = m.pinStyle === 'numbers';
+  const nums = pinNumbers(m);
+  const regions = (m.regions || []).filter((r) => r.points?.length > 2);
+  const shape = Object.hasOwn(MARKER_SHAPES, m.pinShape) ? m.pinShape : 'pin';
+  const finish = Object.hasOwn(MARKER_STYLES, m.pinFinish) ? m.pinFinish : 'colour';
+  const inHalf = (x) => !half || (half === 'left' ? x < 0.5 : x >= 0.5);
+  const hx = (x) => (half === 'left' ? x * 2 : half === 'right' ? x * 2 - 1 : x);
+  const at = (x, y) => `left:${(hx(x) * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
+  const mark = (p) => (numbered ? `<b>${nums.get(p.id)}</b>` : icon(p.icon || 'map-pin'));
+  const view = half === 'left' ? '0 0 50 100' : half === 'right' ? '50 0 50 100' : '0 0 100 100';
+  return `<div class="pm-img map-box${half ? ' ' + half : ''}"${shape === 'pin' ? '' : ` data-shape="${shape}"`}${finish === 'colour' ? '' : ` data-finish="${finish}"`}><img data-img="${esc(m.image)}" alt="">
+      <svg class="map-regions" viewBox="${view}" preserveAspectRatio="none" aria-hidden="true">${regions.filter((r) => !r.hide).map((r) => `<polygon class="region region-${['outline', 'hidden'].includes(r.fill) ? r.fill : 'solid'}" points="${r.points.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`).join(' ')}" style="--rc:${esc(r.color || '#c4a46a')}"/>`).join('')}</svg>
+      <div class="map-labels">${regions.filter((r) => !r.hide && itemTitle(r)).map((r) => [r, centroid(r.points)]).filter(([, [x]]) => inHalf(x)).map(([r, [x, y]]) => `<div class="region-label" style="${at(x, y)}">${esc(itemTitle(r))}</div>`).join('')}</div>
+      <div class="map-pins">${(m.pins || []).filter((p) => !p.hide && inHalf(p.x)).map((p) => `<span class="pin${numbered ? ' numbered' : ''}" style="${at(p.x, p.y)};--pin:${esc(p.color || '#c4553b')}"><span class="pin-badge"><span class="mk-fill"></span>${mark(p)}</span>${!numbered && itemTitle(p) ? `<span class="pin-label">${esc(itemTitle(p))}</span>` : ''}</span>`).join('')}</div></div>`;
+}
+
+// The map's key, grouped by layer as on the map page.
+function mapKey(wid, m) {
   const numbered = m.pinStyle === 'numbers';
   const nums = pinNumbers(m);
   const pins = m.pins || [];
   const regions = (m.regions || []).filter((r) => r.points?.length > 2);
-  const shape = Object.hasOwn(MARKER_SHAPES, m.pinShape) ? m.pinShape : 'pin';
-  const finish = Object.hasOwn(MARKER_STYLES, m.pinFinish) ? m.pinFinish : 'colour';
-  const at = (x, y) => `left:${(x * 100).toFixed(2)}%;top:${(y * 100).toFixed(2)}%`;
+  const mark = (p) => (numbered ? `<b>${nums.get(p.id)}</b>` : icon(p.icon || 'map-pin'));
   const name = (it) => {
     const a = linkedArticle(wid, it);
     return a ? `<a href="#/w/${wid}/a/${a.id}">${esc(itemTitle(it) || a.title)}</a>` : esc(itemTitle(it) || 'Untitled');
   };
-  const mark = (p) => (numbered ? `<b>${nums.get(p.id)}</b>` : icon(p.icon || 'map-pin'));
   const groups = layersOf(m).map((l) => ({
     l, items: [...pins.filter((p) => (p.layer || '') === l).map((it) => ({ it, kind: 'pin' })), ...regions.filter((r) => (r.layer || '') === l).map((it) => ({ it, kind: 'region' }))],
   })).filter((g) => g.items.length);
-  return `${top ? `<div class="pa-map${top === 'column' ? ' in-col' : ''}" id="${MID(m)}"><div class="pm-top">` : `<section class="pm${attached || ownPage(s, m, true) ? ' own' : ''}" id="${MID(m)}">${nameTag(wid)}<div class="pm-top"><div class="pa-type">${label}</div><h1>${esc(m.name)}</h1>`}
-    <div class="pm-img map-box"${shape === 'pin' ? '' : ` data-shape="${shape}"`}${finish === 'colour' ? '' : ` data-finish="${finish}"`}><img data-img="${esc(m.image)}" alt="">
-      <svg class="map-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions.filter((r) => !r.hide).map((r) => `<polygon class="region region-${['outline', 'hidden'].includes(r.fill) ? r.fill : 'solid'}" points="${r.points.map(([x, y]) => `${(x * 100).toFixed(2)},${(y * 100).toFixed(2)}`).join(' ')}" style="--rc:${esc(r.color || '#c4a46a')}"/>`).join('')}</svg>
-      <div class="map-labels">${regions.filter((r) => !r.hide && itemTitle(r)).map((r) => { const [x, y] = centroid(r.points); return `<div class="region-label" style="${at(x, y)}">${esc(itemTitle(r))}</div>`; }).join('')}</div>
-      <div class="map-pins">${pins.filter((p) => !p.hide).map((p) => `<span class="pin${numbered ? ' numbered' : ''}" style="${at(p.x, p.y)};--pin:${esc(p.color || '#c4553b')}"><span class="pin-badge"><span class="mk-fill"></span>${mark(p)}</span>${!numbered && itemTitle(p) ? `<span class="pin-label">${esc(itemTitle(p))}</span>` : ''}</span>`).join('')}</div></div></div>
-    ${groups.length ? `<div class="pm-key">${groups.map((g) => `<div class="pm-group">${groups.length > 1 ? `<div class="pm-gname">${esc(layerName(g.l))}</div>` : ''}<ul>
-      ${g.items.map(({ it, kind }) => `<li><span class="key-num${kind === 'region' ? ' region' : ''}${it.hide ? ' off' : ''}" style="--pin:${esc(it.color || (kind === 'region' ? '#c4a46a' : '#c4553b'))}">${kind === 'region' ? icon('polygon') : mark(it)}</span><span>${name(it)}</span></li>`).join('')}</ul></div>`).join('')}</div>` : ''}
-  ${top ? '</div>' : '</section>'}`;
+  return groups.length ? `<div class="pm-key">${groups.map((g) => `<div class="pm-group">${groups.length > 1 ? `<div class="pm-gname">${esc(layerName(g.l))}</div>` : ''}<ul>
+      ${g.items.map(({ it, kind }) => `<li><span class="key-num${kind === 'region' ? ' region' : ''}${it.hide ? ' off' : ''}" style="--pin:${esc(it.color || (kind === 'region' ? '#c4a46a' : '#c4553b'))}">${kind === 'region' ? icon('polygon') : mark(it)}</span><span>${name(it)}</span></li>`).join('')}</ul></div>`).join('')}</div>` : '';
 }
 
 function timelineHTML(wid, articles, cal) {
@@ -252,15 +308,20 @@ function timelineHTML(wid, articles, cal) {
 // single article's PDF) stands alone, and so does a map on a page of its own
 // after its article.
 function articlesHTML(wid, articles, s, cal, gm, withArticle, single) {
-  let out = '', run = '';
-  const end = () => { if (run) out += `<div class="pa-run">${run}</div>`; run = ''; };
+  let out = '', run = '', runStart = false, type = null;
+  const end = () => { if (run) out += `<div class="pa-run${runStart ? ' type-start' : ''}">${run}</div>`; run = ''; runStart = false; };
   for (const a of articles) {
-    const own = (withArticle.get(a.id) || []).filter((m) => placeOf(s, m) === 'page');
+    // With typePage, each template's first article starts a new page (.type-start).
+    const first = !single && s.parts.typePage && type !== null && parentOf(a.type) !== type;
+    type = parentOf(a.type);
+    if (first) end();
+    const own = (withArticle.get(a.id) || []).filter((m) => ['page', 'spread'].includes(placeOf(s, m)));
     const top = (withArticle.get(a.id) || []).filter((m) => !own.includes(m));
-    const html = articleHTML(wid, a, s, cal, gm, top.map((m) => mapHTML(wid, m, s, '', { top: placeOf(s, m) })).join(''));
+    const alone = single || ownPage(s, a) || top.some((m) => placeOf(s, m) === 'top');
+    const html = articleHTML(wid, a, s, cal, gm, top.map((m) => mapHTML(wid, m, s, '', { top: placeOf(s, m) })).join(''), first && alone);
     // A map across the top of an article spans both columns, which it can't do
     // from partway down a column: that article stands alone (sharing the page).
-    if (single || ownPage(s, a) || top.some((m) => placeOf(s, m) === 'top')) { end(); out += html; } else run += html;
+    if (alone) { end(); out += html; } else { if (first) runStart = true; run += html; }
     if (own.length) { end(); out += own.map((m) => mapHTML(wid, m, s, 'Map', { attached: true })).join(''); }
   }
   end();
@@ -350,6 +411,11 @@ export async function buildBook(wid, s, { only = null, gm = false } = {}) {
   for (const b of root.querySelectorAll('button')) b.replaceWith(Object.assign(document.createElement('span'), { className: b.className, innerHTML: b.innerHTML }));
   for (const i of root.querySelectorAll('input:not([type=checkbox])')) i.remove();
   await pictures(root);
+  // A map across two pages is fitted to its picture's shape.
+  for (const sp of root.querySelectorAll('.pm.spread')) {
+    const img = sp.querySelector('img');
+    if (img?.naturalWidth) sp.style.setProperty('--r', (img.naturalWidth / img.naturalHeight).toFixed(4));
+  }
   return { root, articles, maps };
 }
 

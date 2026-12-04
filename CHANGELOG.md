@@ -1,5 +1,12 @@
 # What's new
 
+## 1.80.0
+
+- **Put a PDF in your own order:** on the Book page, drag a template (Characters, Locations…) or an article by its grip to change where it comes in the book, or focus the grip and use the arrow keys. The order is kept with the world; "Back to A–Z" undoes it.
+- **Each template starts a new page:** a new template's articles now begin on a fresh page. It's a setting under "Also include", on to start with.
+- **Maps across two pages:** any map can now be spread across two facing pages, starting on a left-hand page, the two halves meeting at the fold, each with its own markers, and the key after. Choose "Across two pages" for a map in an article, or click the open-book button beside a map at the back.
+- **Tidier infoboxes in PDFs:** a label no longer runs into its value ("TypeHold"), and there's no stray line above the first row or doubled under a section's name.
+
 ## 1.79.0 · 4 December 2026
 
 - **Maps in one column of their article:** in a PDF, a map attached to an article now sits under its title in one column, its key beneath, with the article running on beside it. "Maps in their articles" on the Book page sets where they all go (in one column, across the top, or on a page of their own), and each article with a map shows the choice under its name, to set it for just that one.

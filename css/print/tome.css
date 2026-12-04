@@ -7,6 +7,8 @@
   @bottom-right { content: counter(page); font: 700 12pt "Alegreya Sans", sans-serif; color: #58180D; } }
 @page :left {
   @bottom-left { content: counter(page); font: 700 12pt "Alegreya Sans", sans-serif; color: #58180D; } }
+/* a map across two pages: no name on the fold */
+@page spreadright { @bottom-left { content: none; } }
 
 .book.look-tome { --paper: #EEE5CE; --ink: #000; --ink2: #2b2116; --soft: #766649; --line: #C0AD6A; --accent: #58180D; --gold: #C0AD6A; --tint: #FAF7EA; --pin: #58180D;
   --head: "Alegreya Sans", sans-serif; --body: "Alegreya", serif; --side: "Alegreya Sans", sans-serif;
@@ -65,8 +67,10 @@
 .look-tome .pa-box .pa-pic { max-height: 70mm; }
 .look-tome .pa-box dt { font: 700 8pt/1.5 var(--side); letter-spacing: 0; text-transform: none; color: #58180D; }
 .look-tome .pa-box dt, .look-tome .pa-box dd { border-top: 1px solid #e3d8bb; padding: .9mm 0; }
+.look-tome .pa-box dt { padding-right: 3mm; }
 .look-tome .pa-box .ib-sec { color: #58180D; font: 700 9.5pt var(--side); font-variant: small-caps; letter-spacing: 0; text-transform: none; border-top: 0; border-bottom: 2px solid #C0AD6A; padding: 2mm 0 .3mm; margin-bottom: .6mm; }
-.look-tome .pa-box .ib-sec + dt, .look-tome .pa-box .ib-sec + dt + dd { border-top: 0; }
+.look-tome .pa-box dt.top, .look-tome .pa-box dd.top { border-top: 0; }
+.look-tome .pa-box .ib-sec.top { padding-top: 0; }
 
 /* callouts as note boxes */
 .look-tome .callout { background: #E0E5C1; border: 0; border-radius: 0; padding: 2mm 3mm; font: 8.8pt/1.25 var(--side); color: #000;
