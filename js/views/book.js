@@ -297,7 +297,7 @@ export function viewBook(wid, { only = null } = {}) {
       const old = pagedStyles();
       const look = `bk-render look-${s.look}${s.texture ? '' : ' no-texture'}`;
       // What's shown meanwhile: the pages so far, then the last layout's.
-      let shown = pagesBox.querySelector('.bk-render');
+      let shown = pagesBox.querySelector(':scope > .bk-render');
       if (!shown) { shown = document.createElement('div'); pagesBox.replaceChildren(shown); }
       shown.className = `${look} ready`;
       let list = shown.querySelector('.pagedjs_pages');
@@ -347,16 +347,18 @@ export function viewBook(wid, { only = null } = {}) {
 
   // ---- a page, large: click a page; ← → for the others, Esc or a click outside closes
   let lb = null;
+  // The pages on show, not those still being laid out out of sight (.bk-stage).
+  const shownPages = () => [...pagesBox.querySelectorAll(':scope > .bk-render .pagedjs_page')];
   const closeLB = () => { lb?.remove(); lb = null; removeEventListener('keydown', lbKey, true); };
   function lbKey(e) {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLB(); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); showPage(lb.n + (e.key === 'ArrowLeft' ? -1 : 1)); }
   }
   function showPage(n) {
-    const all = [...pagesBox.querySelectorAll('.pagedjs_page')];
+    const all = shownPages();
     const src = all[n];
     if (!src) return;
-    const render = pagesBox.querySelector('.bk-render');
+    const render = pagesBox.querySelector(':scope > .bk-render');
     if (!lb) {
       lb = document.createElement('div');
       lb.className = 'bk-lb';
@@ -372,7 +374,7 @@ export function viewBook(wid, { only = null } = {}) {
         if (e.target.closest('.bk-lb-next')) return showPage(lb.n + 1);
         if (e.target.closest('.lightbox-close') || !e.target.closest('.pagedjs_page')) return closeLB();
         const a = e.target.closest('a[href^="#p"]'); // a link in the book: go to its page
-        if (a) { e.preventDefault(); const t = pagesBox.querySelector(a.getAttribute('href')); const i = all.indexOf(t?.closest('.pagedjs_page')); if (i >= 0) showPage(i); }
+        if (a) { e.preventDefault(); const t = pagesBox.querySelector(`:scope > .bk-render ${a.getAttribute('href')}`); const i = shownPages().indexOf(t?.closest('.pagedjs_page')); if (i >= 0) showPage(i); }
       });
       document.body.append(lb);
       addEventListener('keydown', lbKey, true);
@@ -400,12 +402,12 @@ export function viewBook(wid, { only = null } = {}) {
     const pg = e.target.closest('.pagedjs_page');
     if (!pg) return;
     e.preventDefault();
-    showPage([...pagesBox.querySelectorAll('.pagedjs_page')].indexOf(pg));
+    showPage(shownPages().indexOf(pg));
   });
 
   $('#bkSave').onclick = async () => {
     while (job || timer) await new Promise((r) => setTimeout(r, 100));
-    if (!pagesBox.querySelector('.bk-render > .pagedjs_pages')) return;
+    if (!pagesBox.querySelector(':scope > .bk-render > .pagedjs_pages')) return;
     // The browser names the PDF after the page's title. Safari reads it after
     // print() returns, so it's put back once printing is over.
     const title = document.title;

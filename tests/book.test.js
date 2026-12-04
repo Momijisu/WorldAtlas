@@ -235,6 +235,13 @@ run('book: export a PDF', async ({ newPage }) => {
     && document.querySelectorAll('.bk-render.ready .pagedjs_page:not(.bk-old)').length >= 1
     && /so far/.test(document.querySelector('#bkCount').textContent), null, { timeout: 30000, polling: 20 }).then(() => true, () => false);
   check('pages show in the preview as they’re laid out, earlier ones dimmed until replaced', live);
+  const lbCount = await p.evaluate(() => {
+    document.querySelector('#bkPages > .bk-render .pagedjs_page').click();
+    const r = { said: document.querySelector('.bk-lb-num')?.textContent, shown: document.querySelectorAll('#bkPages > .bk-render .pagedjs_page').length };
+    document.querySelector('.bk-lb .lightbox-close')?.click();
+    return r;
+  });
+  check('…a page opened meanwhile counts only the pages on show', lbCount.said === `Page 1 of ${lbCount.shown}`, lbCount);
   await p.click('[data-page="letter"]');
   await settled();
   const after = await p.evaluate(() => ({ renders: document.querySelectorAll('.bk-render').length, stage: !!document.querySelector('.bk-stage'), old: document.querySelectorAll('.bk-old').length, look: !!document.querySelector('.pagedjs_pages .book.look-tome'), count: document.querySelector('#bkCount').textContent.trim() }));
