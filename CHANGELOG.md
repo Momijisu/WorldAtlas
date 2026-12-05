@@ -1,6 +1,6 @@
 # What's new
 
-## 1.80.0
+## 1.80.0 · 5 December 2026
 
 - **Put a PDF in your own order:** on the Book page, drag a template (Characters, Locations…) or an article by its grip to change where it comes in the book, or focus the grip and use the arrow keys. The order is kept with the world; "Back to A–Z" undoes it.
 - **Each template starts a new page:** a new template's articles now begin on a fresh page. It's a setting under "Also include", on to start with.
