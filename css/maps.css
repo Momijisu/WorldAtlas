@@ -122,6 +122,8 @@
 }
 .map-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .3rem; }
 .map-panel-head .field-label { margin: 0; }
+.map-panel-head .layers-all { margin-left: auto; margin-right: .2rem; padding: .1rem .5rem; font-size: .8rem; }
+.map-panel-head .layers-all .i { width: 14px; height: 14px; }
 .layer-row { margin: 0; padding: .45rem 0; border-top: 1px solid var(--rule); font-size: .95rem; color: var(--text); cursor: pointer; }
 .layer-row .count { margin-left: auto; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 #placesQ { min-height: 36px; margin: .2rem 0 .5rem; }

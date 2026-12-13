@@ -1,5 +1,9 @@
 # What's new
 
+## 1.81.0 · 13 December 2026
+
+- **Hide or show every layer at once:** the map's Layers (or Key) panel has a **Hide all** button, which becomes **Show all** once everything is hidden.
+
 ## 1.80.0 · 5 December 2026
 
 - **Put a PDF in your own order:** on the Book page, drag a template (Characters, Locations…) or an article by its grip to change where it comes in the book, or focus the grip and use the arrow keys. The order is kept with the world; "Back to A–Z" undoes it.

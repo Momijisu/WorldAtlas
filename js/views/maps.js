@@ -591,7 +591,10 @@ export async function viewMap(wid, mid, q) {
     const count = (l) => pins.filter((it) => (it.layer || '') === l).length; // places only, not the group's regions
     // A group holding regions stands for them (a district and the places in it): its name highlights and shows them.
     const regionsOf = (l) => regions.filter((r) => (r.layer || '') === l && r.points?.length > 2);
-    panel.innerHTML = `<div class="map-panel-head"><span class="field-label">${arranging ? 'Arrange the key' : nums ? 'Key' : 'Layers'}</span><button class="icon-btn sm" data-close>${icon('x')}</button></div>
+    // Hide all / Show all: hides every layer while any shows, else shows them all.
+    const anyShown = layers.some((l) => !hidden.has(l));
+    panel.innerHTML = `<div class="map-panel-head"><span class="field-label">${arranging ? 'Arrange the key' : nums ? 'Key' : 'Layers'}</span>
+      ${layers.length > 1 ? `<button type="button" class="btn small quiet layers-all" data-all-layers="${anyShown ? 'hide' : 'show'}">${icon(anyShown ? 'eye-slash' : 'eye')} ${anyShown ? 'Hide all' : 'Show all'}</button>` : ''}<button class="icon-btn sm" data-close>${icon('x')}</button></div>
       ${layers.length ? `<div class="layer-groups">${layers.map((l) => `<div class="layer-group${folded.has(l) ? ' folded' : ''}" data-group="${esc(l)}">
         <div class="layer-line">${grip(layerName(l))}<label class="check layer-row">
           <input type="checkbox" data-layer="${esc(l)}" ${hidden.has(l) ? '' : 'checked'}>
@@ -613,6 +616,13 @@ export async function viewMap(wid, mid, q) {
       saveHidden(mid, hidden);
       refresh();
       renderLayers();
+    });
+    panel.querySelector('[data-all-layers]')?.addEventListener('click', (e) => {
+      if (e.currentTarget.dataset.allLayers === 'hide') layers.forEach((l) => hidden.add(l)); else hidden.clear();
+      saveHidden(mid, hidden);
+      refresh();
+      renderLayers();
+      panel.querySelector('[data-all-layers]')?.focus();
     });
     $$('[data-group-regions]', panel).forEach((b) => {
       const ids = b.dataset.groupRegions.split(' ');

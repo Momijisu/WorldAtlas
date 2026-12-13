@@ -1,4 +1,4 @@
-// The map key: numbered pins, folding, two columns, arranging in edit mode
+// The map key: numbered pins, hiding and showing all layers, folding, two columns, arranging in edit mode
 // (drag, keyboard, groups), counts, and groups that stand for regions.
 const { run, check, openExample, go, store, center, drag, closeKey, seedVillage } = require('./lib');
 
@@ -14,6 +14,17 @@ run('maps: numbered pins and the key', async ({ newPage }) => {
   check('the key lists every place', (await groups()).reduce((n, [, l]) => n + l.length, 0) === 22);
   check('a long key uses two columns', await p.$eval('#layersPanel', (x) => x.classList.contains('two-col')));
   check('counts are places only', JSON.stringify(await p.$$eval('#layersPanel .layer-row .count', (l) => l.map((x) => x.textContent))) === JSON.stringify(['13', '5', '3', '1']));
+
+  // Hide all / Show all.
+  const shownPins = () => p.$$eval('#mapBox .pin', (l) => l.filter((x) => getComputedStyle(x).display !== 'none' && !x.hidden).length);
+  await p.click('[data-all-layers="hide"]');
+  check('Hide all hides every layer', (await p.$$eval('#layersPanel [data-layer]', (l) => l.every((x) => !x.checked))) && await shownPins() === 0, await shownPins());
+  check('…and the button then says Show all', (await p.textContent('[data-all-layers]')).includes('Show all'));
+  await p.click('[data-all-layers="show"]');
+  check('Show all shows them again', (await p.$$eval('#layersPanel [data-layer]', (l) => l.every((x) => x.checked))) && await shownPins() === 22, await shownPins());
+  await p.uncheck('#layersPanel [data-layer="Old Town"]');
+  check('with any layer showing, it offers Hide all', !!(await p.$('[data-all-layers="hide"]')));
+  await p.check('#layersPanel [data-layer="Old Town"]');
 
   // Folding.
   await p.click('[data-fold="Old Town"]');
